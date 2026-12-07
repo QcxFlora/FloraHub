@@ -258,8 +258,10 @@ private fun createShellTool(
                     "you get a task id immediately. Do not poll with workspace_shell_output or workspace_shell_list. " +
                     "When you have nothing useful to do until a background command finishes, end your turn: " +
                     "say what is still running and that you will continue when it is done. The finish notice " +
-                    "will wake you up automatically. Set run_in_background to false only when the very next " +
-                    "step needs this command's output right away. "
+                    "will wake you up automatically. Always keep run_in_background true unless the very next " +
+                    "step literally cannot be written without this command's output (for example a single ls " +
+                    "or cat you are about to quote); a foreground command blocks the whole conversation until " +
+                    "it exits. Give every background command a short description so the task list stays readable. "
             )
         }
     },
