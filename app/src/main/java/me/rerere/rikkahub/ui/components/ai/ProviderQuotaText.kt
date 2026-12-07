@@ -8,6 +8,10 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
@@ -17,6 +21,9 @@ import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import me.rerere.ai.provider.ProviderManager
 import me.rerere.ai.provider.ProviderQuota
 import me.rerere.ai.provider.ProviderSetting
@@ -76,8 +83,59 @@ fun ProviderQuotaText(
     color: Color = Color.Unspecified
 ) {
     if (!providerSetting.supportsQuota) return
+    QuotaLabel(result = rememberProviderQuota(providerSetting), modifier = modifier, style = style, color = color)
+}
 
-    val result = rememberProviderQuota(providerSetting)
+/**
+ * 每 [intervalMillis] 重新查一次额度，给聊天页输入框边上实时显示用。
+ * 不做缓存：查询本身失败时显示错误，等下一次轮询恢复。
+ */
+@Composable
+fun rememberLiveProviderQuota(
+    providerSetting: ProviderSetting,
+    intervalMillis: Long = 1_000L,
+): Result<ProviderQuota>? {
+    val providerManager = koinInject<ProviderManager>()
+    var result by remember(providerSetting.id, providerSetting.hashCode()) {
+        mutableStateOf<Result<ProviderQuota>?>(null)
+    }
+    LaunchedEffect(providerSetting.id, providerSetting.hashCode()) {
+        while (currentCoroutineContext().isActive) {
+            result = runCatching {
+                providerManager.getProviderByType(providerSetting).getQuota(providerSetting)
+                    ?: error("Quota is not available")
+            }
+            delay(intervalMillis)
+        }
+    }
+    return result
+}
+
+/** 和 [ProviderQuotaText] 一样，但每秒重新查询 */
+@Composable
+fun LiveProviderQuotaText(
+    providerSetting: ProviderSetting,
+    modifier: Modifier = Modifier,
+    style: TextStyle = LocalTextStyle.current,
+    color: Color = Color.Unspecified,
+    intervalMillis: Long = 1_000L,
+) {
+    if (!providerSetting.supportsQuota) return
+    QuotaLabel(
+        result = rememberLiveProviderQuota(providerSetting, intervalMillis),
+        modifier = modifier,
+        style = style,
+        color = color,
+    )
+}
+
+@Composable
+private fun QuotaLabel(
+    result: Result<ProviderQuota>?,
+    modifier: Modifier,
+    style: TextStyle,
+    color: Color,
+) {
     val quota = result?.getOrNull()
     val text = when {
         result == null -> "~"

@@ -85,6 +85,7 @@ import kotlinx.coroutines.flow.collectLatest
 import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ModelAbility
 import me.rerere.ai.provider.ModelType
+import me.rerere.ai.provider.supportsQuota
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.asr.ASRStatus
 import me.rerere.hugeicons.HugeIcons
@@ -303,6 +304,22 @@ fun ChatInput(
                                     onlyIcon = true,
                                     modifier = Modifier,
                                 )
+
+                                // 当前模型的余额，每秒刷新
+                                val quotaProvider = remember(chatModel?.id, settings.providers) {
+                                    chatModel?.let { model ->
+                                        settings.providers.firstOrNull { provider ->
+                                            provider.models.any { it.id == model.id }
+                                        }
+                                    }
+                                }
+                                if (quotaProvider != null && quotaProvider.supportsQuota) {
+                                    LiveProviderQuotaText(
+                                        providerSetting = quotaProvider,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
 
                                 // Reasoning
                                 if (chatModel?.abilities?.contains(ModelAbility.REASONING) == true) {
