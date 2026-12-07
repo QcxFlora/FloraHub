@@ -43,7 +43,7 @@ object WebQuotaFetcher {
             "还没有标记余额文字：打开余额网页，长按显示余额的地方，再点「标记为余额」"
         }
         return withContext(Dispatchers.Main) {
-            val current = ensureSession(context.applicationContext, url)
+            val current = ensureSession(context.applicationContext, normalizeQuotaUrl(url))
             if (!current.ready.isCompleted) {
                 val loaded = withTimeoutOrNull(LOAD_TIMEOUT_MS) { current.ready.await(); true } ?: false
                 if (!loaded) {
@@ -67,15 +67,14 @@ object WebQuotaFetcher {
         if (existing != null && existing.url == url) return existing
         existing?.view?.destroy()
         val view = WebView(context).apply {
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            settings.useWideViewPort = true
-            settings.loadWithOverviewMode = true
+            // 和标记页用同一套配置：UA、Cookie、混合内容必须一致，否则登录态和页面内容都对不上
+            applyQuotaProfile()
             webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView, pageUrl: String) {
                     view.postDelayed({ session?.takeIf { it.view === view }?.let(::markReady) }, RENDER_DELAY_MS)
                 }
             }
+            installPopupHandler(this)
         }
         val created = Session(view, url)
         session = created
@@ -86,6 +85,33 @@ object WebQuotaFetcher {
     private fun reload(current: Session) {
         current.loadedAt = System.currentTimeMillis()
         current.view.reload()
+    }
+
+    /** 抓取时也可能遇到 window.open，交回当前 WebView 处理，别让请求丢掉 */
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun installPopupHandler(view: WebView) {
+        view.webChromeClient = object : android.webkit.WebChromeClient() {
+            override fun onCreateWindow(
+                view: WebView,
+                isDialog: Boolean,
+                isUserGesture: Boolean,
+                resultMsg: android.os.Message,
+            ): Boolean {
+                val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
+                val popup = WebView(view.context).apply {
+                    webViewClient = object : WebViewClient() {
+                        override fun shouldOverrideUrlLoading(v: WebView, request: android.webkit.WebResourceRequest): Boolean {
+                            view.loadUrl(request.url.toString())
+                            destroy()
+                            return true
+                        }
+                    }
+                }
+                transport.webView = popup
+                resultMsg.sendToTarget()
+                return true
+            }
+        }
     }
 
     private fun markReady(current: Session) {

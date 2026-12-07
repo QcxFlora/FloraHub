@@ -1,7 +1,13 @@
 package me.rerere.rikkahub.ui.pages.setting.components
 
 import android.annotation.SuppressLint
+import android.os.Message
+import android.util.Log
+import android.webkit.ConsoleMessage
 import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.Box
@@ -15,12 +21,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -28,6 +34,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import me.rerere.rikkahub.data.web.applyQuotaProfile
+import me.rerere.rikkahub.data.web.flushQuotaCookies
+import me.rerere.rikkahub.data.web.normalizeQuotaUrl
+
+private const val TAG = "QuotaWeb"
 
 /**
  * 打开余额网页让用户登录、浏览，长按显示余额的文字后点底部按钮标记。
@@ -45,59 +56,9 @@ fun QuotaWebMarkDialog(
     val context = LocalContext.current
     val currentOnMarked by rememberUpdatedState(onMarked)
     var loadError by remember { mutableStateOf<String?>(null) }
-    val webView = remember {
-        WebView(context).apply {
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            settings.useWideViewPort = true
-            settings.loadWithOverviewMode = true
-            // 默认 UA 带 "; wv"，不少站点会直接返回空白页；伪装成普通 Chrome
-            settings.userAgentString = settings.userAgentString
-                ?.replace("; wv", "")
-                ?.replace(Regex("Version/\\d+\\.\\d+ "), "")
-            settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-            addJavascriptInterface(
-                object {
-                    @JavascriptInterface
-                    fun mark(xpath: String, text: String) {
-                        post { currentOnMarked(xpath, text) }
-                    }
-                },
-                "FloraQuota",
-            )
-            webViewClient = object : WebViewClient() {
-                override fun onPageFinished(view: WebView, pageUrl: String) {
-                    // 每次加载都重新注入，站内跳转后长按同样能标记
-                    view.evaluateJavascript(MARK_SCRIPT, null)
-                }
+    var reloadKey by remember { mutableStateOf(0) }
+    val target = remember(url) { normalizeQuotaUrl(url) }
 
-                override fun onReceivedError(
-                    view: WebView,
-                    request: android.webkit.WebResourceRequest,
-                    error: android.webkit.WebResourceError,
-                ) {
-                    // 主文档加载失败就一直是白的，把原因显示出来而不是让用户猜
-                    if (request.isForMainFrame) {
-                        loadError = "${error.description}（${error.errorCode}）"
-                    }
-                }
-
-                override fun onReceivedHttpError(
-                    view: WebView,
-                    request: android.webkit.WebResourceRequest,
-                    errorResponse: android.webkit.WebResourceResponse,
-                ) {
-                    if (request.isForMainFrame) {
-                        loadError = "网页返回 HTTP ${errorResponse.statusCode}"
-                    }
-                }
-            }
-        }
-    }
-    DisposableEffect(Unit) {
-        webView.loadUrl(url)
-        onDispose { webView.destroy() }
-    }
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -111,25 +72,136 @@ fun QuotaWebMarkDialog(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "长按显示余额的文字，然后点底部「标记为余额」",
+                        text = if (loadError == null) {
+                            "长按显示余额的文字，然后点底部「标记为余额」"
+                        } else {
+                            "网页没能正常显示：$loadError"
+                        },
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (loadError == null) {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        } else {
+                            MaterialTheme.colorScheme.error
+                        },
                         modifier = Modifier
                             .weight(1f)
                             .padding(end = 8.dp),
                     )
+                    if (loadError != null) {
+                        TextButton(onClick = {
+                            loadError = null
+                            reloadKey++
+                        }) { Text("重试") }
+                    }
                     TextButton(onClick = onDismiss) { Text("取消") }
                 }
                 Box(modifier = Modifier.weight(1f)) {
-                    AndroidView(factory = { webView }, modifier = Modifier.fillMaxSize())
-                    loadError?.let { message ->
-                        Text(
-                            text = "网页加载失败：$message",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier
-                                .align(Alignment.Center)
-                                .padding(24.dp),
+                    // 重试时换一个 key，让 WebView 重建并重新加载
+                    key(reloadKey) {
+                        AndroidView(
+                            modifier = Modifier.fillMaxSize(),
+                            factory = { ctx ->
+                                WebView(ctx).apply {
+                                    applyQuotaProfile()
+                                    addJavascriptInterface(
+                                        object {
+                                            @JavascriptInterface
+                                            fun mark(xpath: String, text: String) {
+                                                post { currentOnMarked(xpath, text) }
+                                            }
+                                        },
+                                        "FloraQuota",
+                                    )
+                                    webViewClient = object : WebViewClient() {
+                                        override fun onPageStarted(
+                                            view: WebView,
+                                            pageUrl: String,
+                                            favicon: android.graphics.Bitmap?,
+                                        ) {
+                                            // 新的一次加载开始，上一次的错误不再成立
+                                            loadError = null
+                                        }
+
+                                        override fun onPageFinished(view: WebView, pageUrl: String) {
+                                            // 每次加载都重新注入，站内跳转后长按同样能标记
+                                            view.evaluateJavascript(MARK_SCRIPT, null)
+                                            // 200 但内容是空壳（未登录、风控页）时两个错误回调都不会来，
+                                            // 这里主动看一眼正文，别让用户对着白屏猜
+                                            view.evaluateJavascript(
+                                                "(document.body ? (document.body.innerText || '').trim().length : 0)",
+                                            ) { raw ->
+                                                val length = raw?.trim()?.toIntOrNull() ?: 0
+                                                if (length < 20) {
+                                                    loadError = "页面是空的（可能需要登录，或被站点拦截）"
+                                                }
+                                            }
+                                        }
+
+                                        override fun onReceivedError(
+                                            view: WebView,
+                                            request: WebResourceRequest,
+                                            error: android.webkit.WebResourceError,
+                                        ) {
+                                            if (request.isForMainFrame) {
+                                                loadError = "${error.description}（${error.errorCode}）"
+                                            }
+                                        }
+
+                                        override fun onReceivedHttpError(
+                                            view: WebView,
+                                            request: WebResourceRequest,
+                                            errorResponse: WebResourceResponse,
+                                        ) {
+                                            if (request.isForMainFrame) {
+                                                loadError = "网页返回 HTTP ${errorResponse.statusCode}"
+                                            }
+                                        }
+                                    }
+                                    webChromeClient = object : WebChromeClient() {
+                                        // 登录按钮开新窗口时，把目标导航回当前 WebView：对话框里不适合再弹一个窗
+                                        override fun onCreateWindow(
+                                            view: WebView,
+                                            isDialog: Boolean,
+                                            isUserGesture: Boolean,
+                                            resultMsg: Message,
+                                        ): Boolean {
+                                            val transport = resultMsg.obj as? WebView.WebViewTransport
+                                                ?: return false
+                                            val popup = WebView(view.context).apply {
+                                                webViewClient = object : WebViewClient() {
+                                                    override fun shouldOverrideUrlLoading(
+                                                        v: WebView,
+                                                        request: WebResourceRequest,
+                                                    ): Boolean {
+                                                        view.loadUrl(request.url.toString())
+                                                        destroy()
+                                                        return true
+                                                    }
+                                                }
+                                            }
+                                            transport.webView = popup
+                                            resultMsg.sendToTarget()
+                                            return true
+                                        }
+
+                                        override fun onConsoleMessage(message: ConsoleMessage): Boolean {
+                                            Log.d(TAG, "${message.messageLevel()} ${message.message()}")
+                                            return true
+                                        }
+                                    }
+                                }
+                            },
+                            update = { view ->
+                                if (view.url != target) {
+                                    Log.d(TAG, "load $target")
+                                    view.loadUrl(target)
+                                }
+                            },
+                            onRelease = { view ->
+                                flushQuotaCookies()
+                                view.stopLoading()
+                                view.destroy()
+                            },
                         )
                     }
                 }
