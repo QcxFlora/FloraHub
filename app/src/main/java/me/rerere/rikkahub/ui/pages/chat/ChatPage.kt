@@ -384,6 +384,8 @@ private fun ChatPageContent(
                 }
                 Column {
                 val subAgents by vm.subAgents.collectAsStateWithLifecycle()
+                // 队列被暂停时左下角的按钮切成「继续」
+                val inboxState by vm.messageQueue.collectAsStateWithLifecycle()
                 if (subAgents.isNotEmpty()) {
                     val subAgentJobs by vm.conversationJobs.collectAsStateWithLifecycle(emptyMap())
                     SubAgentStrip(
@@ -397,6 +399,10 @@ private fun ChatPageContent(
                     onStartVoiceMode = onStartVoiceMode,
                     voiceState = voiceState,
                     onStopVoiceMode = vm.voiceSession::stop,
+                    taskPaused = inboxState.paused,
+                    onToggleTaskPause = {
+                        if (inboxState.paused) vm.resumeMessageQueue() else vm.pauseMessageQueue()
+                    },
                     state = inputState,
                     messageQueue = messageQueue,
                     onRemoveQueuedMessage = vm::removeQueuedMessage,

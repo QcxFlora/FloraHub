@@ -570,6 +570,17 @@ class ChatService(
         dispatchInbox(conversationId)
     }
 
+    /**
+     * 暂停：先停掉正在跑的这一轮，再挡住队列。
+     *
+     * 模型开始输出后没有别的地方能打断它，这个按钮就是那个出口；
+     * 暂停期间排队的消息和通知都留在收件箱里，按继续才动。
+     */
+    fun pauseInbox(conversationId: Uuid) {
+        sessionManager.get(conversationId)?.inbox?.pause()
+        appScope.launch { stopGeneration(conversationId) }
+    }
+
     /** 会话级子代理开关：只影响当前对话，不写回助手 */
     fun setSubAgentEnabled(conversationId: Uuid, enabled: Boolean) {
         appScope.launch {

@@ -94,6 +94,8 @@ import me.rerere.hugeicons.stroke.ArrowUp02
 import me.rerere.hugeicons.stroke.Cancel01
 import me.rerere.hugeicons.stroke.ComputerTerminal01
 import me.rerere.hugeicons.stroke.Fullscreen
+import me.rerere.hugeicons.stroke.Pause
+import me.rerere.hugeicons.stroke.Play
 import me.rerere.hugeicons.stroke.Zap
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.datastore.Settings
@@ -147,6 +149,9 @@ fun ChatInput(
     onResumeMessageQueue: () -> Unit = {},
     runningBackgroundTasks: Int = 0,
     onShowBackgroundTasks: () -> Unit = {},
+    // 队列被用户暂停时为 true，按钮切成「继续」
+    taskPaused: Boolean = false,
+    onToggleTaskPause: () -> Unit = {},
     onStartVoiceMode: (() -> Unit)? = null,
     voiceState: VoiceSessionState = VoiceSessionState(),
     onStopVoiceMode: () -> Unit = {},
@@ -339,6 +344,19 @@ fun ChatInput(
                                 BackgroundTasksButton(
                                     running = runningBackgroundTasks,
                                     onClick = onShowBackgroundTasks,
+                                )
+                            }
+
+                            // 暂停/继续：模型一旦开始输出就停不下来时，用它打断这一轮
+                            ActionIconButton(onClick = onToggleTaskPause) {
+                                Icon(
+                                    imageVector = if (taskPaused) HugeIcons.Play else HugeIcons.Pause,
+                                    contentDescription = if (taskPaused) "继续" else "暂停",
+                                    tint = if (taskPaused) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
                                 )
                             }
                         }
