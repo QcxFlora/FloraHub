@@ -2,6 +2,7 @@ package me.rerere.rikkahub.ui.pages.setting.components
 
 import android.annotation.SuppressLint
 import android.os.Message
+import android.view.WindowManager
 import android.util.Log
 import android.webkit.ConsoleMessage
 import android.webkit.JavascriptInterface
@@ -21,6 +22,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -30,10 +32,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import me.rerere.rikkahub.data.web.applyQuotaProfile
 import me.rerere.rikkahub.data.web.flushQuotaCookies
 import me.rerere.rikkahub.data.web.normalizeQuotaUrl
@@ -56,6 +60,8 @@ fun QuotaWebMarkDialog(
     val context = LocalContext.current
     val currentOnMarked by rememberUpdatedState(onMarked)
     var loadError by remember { mutableStateOf<String?>(null) }
+    // 页面自己报的 JS 错误：SPA 白屏时这通常就是根因
+    var consoleError by remember { mutableStateOf<String?>(null) }
     var reloadKey by remember { mutableStateOf(0) }
     val target = remember(url) { normalizeQuotaUrl(url) }
 
@@ -63,6 +69,12 @@ fun QuotaWebMarkDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
+        val view = LocalView.current
+        SideEffect {
+            // 对话框里的 WebView 没有窗口级硬件加速时，SPA 会只画出白底
+            (view.parent as? DialogWindowProvider)?.window
+                ?.addFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED)
+        }
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
             Column(modifier = Modifier.fillMaxSize()) {
                 Row(
@@ -72,13 +84,13 @@ fun QuotaWebMarkDialog(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = if (loadError == null) {
-                            "长按显示余额的文字，然后点底部「标记为余额」"
-                        } else {
-                            "网页没能正常显示：$loadError"
+                        text = when {
+                            loadError != null -> "网页没能正常显示：$loadError"
+                            consoleError != null -> "页面报错：$consoleError"
+                            else -> "长按显示余额的文字，然后点底部「标记为余额」"
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (loadError == null) {
+                        color = if (loadError == null && consoleError == null) {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         } else {
                             MaterialTheme.colorScheme.error
@@ -90,6 +102,7 @@ fun QuotaWebMarkDialog(
                     if (loadError != null) {
                         TextButton(onClick = {
                             loadError = null
+                            consoleError = null
                             reloadKey++
                         }) { Text("重试") }
                     }
@@ -186,6 +199,9 @@ fun QuotaWebMarkDialog(
 
                                         override fun onConsoleMessage(message: ConsoleMessage): Boolean {
                                             Log.d(TAG, "${message.messageLevel()} ${message.message()}")
+                                            if (message.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
+                                                consoleError = message.message()
+                                            }
                                             return true
                                         }
                                     }
