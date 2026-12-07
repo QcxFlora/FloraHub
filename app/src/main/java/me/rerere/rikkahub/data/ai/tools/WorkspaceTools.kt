@@ -24,6 +24,7 @@ import me.rerere.workspace.WorkspaceManager
 import org.koin.java.KoinJavaComponent.getKoin
 import java.io.ByteArrayOutputStream
 import kotlin.uuid.Uuid
+import me.rerere.rikkahub.service.BackgroundShellStatus
 
 private const val SHELL_TIMEOUT_MAX_SECONDS = 600L
 private const val MAX_READ_FILE_BYTES = 8L * 1024 * 1024
@@ -363,9 +364,9 @@ private fun createShellOutputTool(background: BackgroundShell) = Tool(
     name = "workspace_shell_output",
     description = """
         Read the output of a background command started by workspace_shell with run_in_background.
-        Returns the combined stdout and stderr produced since the previous read, the command status,
-        and the exit code once it has finished. You are notified automatically when a background command
-        finishes, so only use this when you need its output before then, such as checking that a server started.
+        Returns immediately with whatever has been printed since the previous read, plus the command status.
+        It never waits: if the command is still running, end your turn and the finish notice will wake you up.
+        Only use it when you need an early peek, such as checking that a server started.
     """.trimIndent().replace("\n", " "),
     parameters = {
         InputSchema.Obj(
@@ -374,13 +375,6 @@ private fun createShellOutputTool(background: BackgroundShell) = Tool(
                     put("type", "string")
                     put("description", "Task id returned by workspace_shell")
                 })
-                put("wait", buildJsonObject {
-                    put("type", "integer")
-                    put(
-                        "description",
-                        "Seconds to wait for the command to finish before returning. Defaults to 0 (return immediately), max $SHELL_TIMEOUT_MAX_SECONDS."
-                    )
-                })
             },
             required = listOf("task_id"),
         )
@@ -388,9 +382,8 @@ private fun createShellOutputTool(background: BackgroundShell) = Tool(
     execute = {
         val params = it.jsonObject
         val taskId = params.string("task_id") ?: error("task_id is required")
-        val waitMillis = (params.string("wait")?.toLongOrNull() ?: 0L)
-            .coerceIn(0L, SHELL_TIMEOUT_MAX_SECONDS) * 1_000L
-        val result = background.manager.readOutput(background.conversationId, taskId, waitMillis)
+        // 永远不等待：等待会把这一轮和用户的消息一起卡住，任务结束会自动通知
+        val result = background.manager.readOutput(background.conversationId, taskId, 0L)
         listOf(
             UIMessagePart.Text(
                 result.task.toJson {
@@ -398,6 +391,13 @@ private fun createShellOutputTool(background: BackgroundShell) = Tool(
                     if (result.skippedBytes > 0) {
                         put("skippedBytes", result.skippedBytes)
                         put("note", "Earlier output was omitted. The full log is at ${result.task.logPath}.")
+                    }
+                    if (result.task.status == BackgroundShellStatus.RUNNING) {
+                        put(
+                            "hint",
+                            "Still running. Do not call this again to wait: end your turn and the finish " +
+                                "notice will wake you up."
+                        )
                     }
                 }.toString()
             )
