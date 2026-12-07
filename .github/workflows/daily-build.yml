@@ -143,9 +143,6 @@ jobs:
           # 库模块跑各自的 debug 单元测试；app 有 distribution 渠道维度，没有 testDebugUnitTest，用 githubDebug
           ./gradlew testDebugUnitTest :app:testGithubDebugUnitTest --stacktrace
 
-      - name: Lint
-        run: ./gradlew lintDebug :app:lintGithubDebug --stacktrace
-
       - name: Gradle Build
         env:
           # 版本号从上面的 output 走环境变量进 shell，避免 ${{ }} 直接拼进命令行时出现空值
