@@ -588,9 +588,13 @@ class ChatService(
         }
     }
 
-    fun sendMessage(conversationId: Uuid, content: List<UIMessagePart>, answer: Boolean = true) {        if (content.isEmptyInputMessage()) return
+    fun sendMessage(conversationId: Uuid, content: List<UIMessagePart>, answer: Boolean = true) {
+        if (content.isEmptyInputMessage()) return
         val session = sessionManager.getOrCreate(conversationId)
         synchronized(session) {
+            // 发消息就等于点停止：先结束当前这一轮，让消息马上被处理。
+            // 已经提交到后台的任务不在这条 job 里，继续跑，结束时照常通知。
+            session.getJob()?.takeIf { it.isActive }?.cancel()
             // 没有排队的用户输入时，新消息就是用户要继续的意思；等待中的通知跟着这一轮发出
             if (session.inbox.state.value.messages.isEmpty()) session.inbox.resume()
             session.inbox.enqueue(content, answer)
