@@ -87,8 +87,7 @@ class MemoryConsolidator(
             } else {
                 PendingMemoryConversation(
                     conversationId = conversation.id,
-                    // 记忆库跟着对话走：一个对话一个库，删了对话记忆一起删
-                    memoryId = conversation.id.toString(),
+                    memoryId = assistant.memoryId,
                     turns = pending.totalTurns,
                     automatic = assistant.autoConsolidateMemory,
                 )
@@ -98,21 +97,22 @@ class MemoryConsolidator(
     override suspend fun memoryIdsWithUpdates(): List<String> = withContext(Dispatchers.IO) {
         val assistants = settingsStore.awaitLoaded().assistants.filter { it.enableMemory }
         if (assistants.isEmpty()) return@withContext emptyList()
-        // 会话级的记忆库 id 就是会话 id，直接返回有更新的会话
-        consolidationDao.getUpdatedConversationIds(
+        val updated = consolidationDao.getAssistantIdsWithUpdatedConversations(
             assistantIds = assistants.map { it.id.toString() },
             since = System.currentTimeMillis() - PENDING_WINDOW_MS,
-            limit = MAX_SCANNED_CONVERSATIONS,
-        )
+        ).toSet()
+        assistants.filter { it.id.toString() in updated }.map { it.memoryId }.distinct()
     }
 
     override suspend fun findPending(memoryId: String): List<PendingMemoryConversation> =
         withContext(Dispatchers.IO) {
-            val conversationId = runCatching { Uuid.parse(memoryId) }.getOrNull()
-                ?: return@withContext emptyList()
-            val conversation = conversationRepo.getConversationById(conversationId)
-                ?: return@withContext emptyList()
-            listOfNotNull(pendingOf(conversation))
+            val assistants = settingsStore.awaitLoaded().assistants
+                .filter { it.enableMemory && it.memoryId == memoryId }
+            // 开着和关了自动整理的助手分开找：混在一起截断的话，关了的助手的对话一直不整理、一直排在前面，
+            // 会把要自动整理的对话挤掉
+            assistants.partition { it.autoConsolidateMemory }.toList()
+                .filter { it.isNotEmpty() }
+                .flatMap { group -> findPendingOf(group.map { it.id.toString() }) }
         }
 
     private suspend fun findPendingOf(assistantIds: List<String>): List<PendingMemoryConversation> {
@@ -153,16 +153,13 @@ class MemoryConsolidator(
         fullReview: Boolean,
     ): MemoryConsolidationRun? {
         val settings = settingsStore.awaitLoaded()
-        val conversations = conversationIds
-            .mapNotNull { conversationRepo.getConversationById(it) }
-            .distinctBy { it.id }
-        val assistants = conversations
-            .mapNotNull { settings.getAssistantById(it.assistantId) }
-            .filter { it.enableMemory }
+        val assistants = settings.assistants.filter { it.enableMemory && it.memoryId == memoryId }
         if (assistants.isEmpty()) return null
-        val assistantIds = conversations.map { it.assistantId }.toSet()
+        val assistantIds = assistants.map { it.id }.toSet()
 
-        val batches = conversations
+        val batches = conversationIds
+            .mapNotNull { conversationRepo.getConversationById(it) }
+            .filter { it.assistantId in assistantIds }
             .sortedByDescending { it.updateAt }
             .mapNotNull { conversation ->
                 val pending = loadPendingTurns(conversation)
