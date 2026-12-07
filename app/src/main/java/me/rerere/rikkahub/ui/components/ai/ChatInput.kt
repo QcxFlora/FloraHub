@@ -125,8 +125,7 @@ import kotlin.uuid.Uuid
 fun ChatInput(
     state: ChatInputState,
     loading: Boolean,
-    // 模型是否正在流式输出。停止键只停输出，不停任务：执行工具时它不出现，
-    // 要停任务去输入框旁的任务列表
+    // 模型是否正在流式输出（仅用于显示状态，停止键的显隐看 loading）
     streaming: Boolean = loading,
     settings: Settings,
     // 会话视角下的助手和模型：会话开始后以会话上固定的配置为准
@@ -174,13 +173,13 @@ fun ChatInput(
     fun sendMessage() {
         focusManager.clearFocus(force = true)
         keyboardController?.hide()
-        if (streaming && state.isEmpty()) onCancelClick() else onSendClick()
+        if (loading && state.isEmpty()) onCancelClick() else onSendClick()
     }
 
     fun sendMessageWithoutAnswer() {
         focusManager.clearFocus(force = true)
         keyboardController?.hide()
-        if (streaming && state.isEmpty()) onCancelClick() else onLongSendClick()
+        if (loading && state.isEmpty()) onCancelClick() else onLongSendClick()
     }
 
     val asr = LocalASRState.current
@@ -418,9 +417,9 @@ private fun SendButton(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // 停止键只负责停止模型输出：没有流式内容（比如正在执行任务）时不出现，
-    // 否则用户会以为点它是停输出，实际却把任务一起取消掉
-    val showStop = streaming && empty
+    // 只要这一轮还在跑（包括执行工具）且输入框为空，就显示停止键：
+    // 点它是结束这一轮，后台任务不受影响，结束后消息就能发出去
+    val showStop = loading && empty
     val containerColor = when {
         showStop -> MaterialTheme.colorScheme.errorContainer
         empty -> MaterialTheme.colorScheme.surfaceContainerHigh
