@@ -104,9 +104,7 @@ fun BackgroundTasksSheet(
             title = { Text("停止这个任务？") },
             text = {
                 Text(
-                    "会向正在运行的命令发送终止信号，已经产生的输出保留在日志里。
-
-" +
+                    "会向正在运行的命令发送终止信号，已经产生的输出保留在日志里。" + "\n\n" +
                         (task?.command?.replace("\n", " ")?.trim() ?: id)
                 )
             },
