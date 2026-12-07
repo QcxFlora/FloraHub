@@ -91,10 +91,21 @@ import androidx.compose.material3.TextButton
 import me.rerere.ai.provider.ModelType
 import me.rerere.rikkahub.ui.components.ai.ModelListSheet
 import me.rerere.rikkahub.ui.components.ai.rememberModelListState
+import androidx.compose.runtime.rememberCoroutineScope
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import me.rerere.ai.ui.UIMessagePart
+import me.rerere.rikkahub.ui.context.LocalToaster
+import me.rerere.ui.toast.ToastType
+import me.rerere.workspace.WorkspaceStorageArea
 
 // 顺序决定切换方向：往后是进入下一级，往前是返回
 private enum class FilesPickerPage {
     MAIN,
+    UPLOAD_SOURCE,
+    INSTALLED_APPS,
     MCP,
     EXTENSIONS,
     SEARCH,
@@ -104,6 +115,8 @@ private enum class FilesPickerPage {
 private val FilesPickerPage.parent: FilesPickerPage
     get() = when (this) {
         FilesPickerPage.SEARCH_PROVIDER -> FilesPickerPage.SEARCH
+        FilesPickerPage.UPLOAD_SOURCE -> FilesPickerPage.MAIN
+        FilesPickerPage.INSTALLED_APPS -> FilesPickerPage.UPLOAD_SOURCE
         else -> FilesPickerPage.MAIN
     }
 
@@ -150,6 +163,8 @@ internal fun FilesPicker(
     val navController = LocalNavController.current
     val workspaceRepository: WorkspaceRepository = koinInject()
     val workspaces by workspaceRepository.listFlow().collectAsState(initial = emptyList())
+    val scope = rememberCoroutineScope()
+    val toaster = LocalToaster.current
 
     val boundWorkspace = remember(workspaces, assistant.workspaceId) {
         workspaces.find { it.id == assistant.workspaceId?.toString() }
@@ -211,6 +226,123 @@ internal fun FilesPicker(
                 onBack = { page = FilesPickerPage.SEARCH },
             )
 
+            // 上传入口先问一句：从系统文件里选，还是直接挑已装应用的安装包
+            FilesPickerPage.UPLOAD_SOURCE -> Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = "从哪里添加",
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                SegmentedListItem(
+                    onClick = {
+                        if (boundWorkspace == null) {
+                            toaster.show(
+                                "先在对话里绑定工作区，安装包才有地方放",
+                                type = ToastType.Warning,
+                            )
+                        } else {
+                            page = FilesPickerPage.INSTALLED_APPS
+                        }
+                    },
+                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = 2),
+                ) {
+                    Column {
+                        Text("本机应用")
+                        Text(
+                            text = if (boundWorkspace == null) {
+                                "先在对话里绑定工作区才能用，安装包会放进工作区根目录"
+                            } else {
+                                "挑已装应用的安装包，直接放进工作区根目录"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                        )
+                    }
+                }
+                SegmentedListItem(
+                    onClick = {
+                        onPickFile()
+                        onDismiss()
+                    },
+                    shapes = ListItemDefaults.segmentedShapes(index = 1, count = 2),
+                ) {
+                    Text("文件管理")
+                }
+            }
+
+            FilesPickerPage.INSTALLED_APPS -> {
+                val workspaceId = boundWorkspace?.id
+                InstalledAppsPickerPage(
+                    onBack = { page = FilesPickerPage.UPLOAD_SOURCE },
+                    onConfirm = { apps ->
+                        if (workspaceId == null) {
+                            toaster.show("还没绑定工作区，安装包没有地方放", type = ToastType.Error)
+                        } else if (apps.isEmpty()) {
+                            toaster.show("没有选择应用", type = ToastType.Warning)
+                        } else {
+                            scope.launch {
+                                val mime = "application/vnd.android.package-archive"
+                                val documents = mutableListOf<UIMessagePart.Document>()
+                                val notices = mutableListOf<UIMessagePart.Notice>()
+                                var saved = 0
+                                var failed = 0
+                                withContext(Dispatchers.IO) {
+                                    apps.forEach { app ->
+                                        runCatching {
+                                            // 重名由工作区自己加序号，返回的 name 才是最终文件名
+                                            val entry = workspaceRepository.importFile(
+                                                id = workspaceId,
+                                                area = WorkspaceStorageArea.FILES,
+                                                destinationPath = "",
+                                                fileName = "${app.packageName}.apk",
+                                                inputStream = File(app.apkPath).inputStream(),
+                                            )
+                                            // url 不用 file://：界面上移除附件时会删本地文件，那会误删工作区里的包
+                                            documents += UIMessagePart.Document(
+                                                url = "workspace:${entry.path}",
+                                                fileName = entry.name,
+                                                mime = mime,
+                                            )
+                                            notices += UIMessagePart.Notice(
+                                                title = "",
+                                                text = "用户上传了一个安装包，已经放进工作区根目录。" +
+                                                    "文件名：${entry.name}；路径：${entry.path}。" +
+                                                    "需要读它时直接用文件工具打开这个路径，不要问用户文件在哪。",
+                                            )
+                                            saved++
+                                        }.onFailure { failed++ }
+                                    }
+                                }
+                                if (documents.isNotEmpty()) {
+                                    state.addFiles(documents)
+                                    state.addNotices(notices)
+                                }
+                                if (saved == 0) {
+                                    toaster.show("没能把安装包放进工作区", type = ToastType.Error)
+                                } else if (failed == 0) {
+                                    toaster.show(
+                                        "已放进工作区根目录：$saved 个安装包",
+                                        type = ToastType.Success,
+                                    )
+                                } else {
+                                    toaster.show(
+                                        "放进工作区 $saved 个，失败 $failed 个",
+                                        type = ToastType.Error,
+                                    )
+                                }
+                                onDismiss()
+                            }
+                        }
+                    },
+                )
+            }
+
             // 矮屏上放不下时可以滚动，避免底部的压缩对话等入口被挤出屏幕
             FilesPickerPage.MAIN -> Column(
                 modifier = Modifier
@@ -229,7 +361,9 @@ internal fun FilesPicker(
                             add(AttachmentAction(HugeIcons.Video01, R.string.video, onPickVideo))
                             add(AttachmentAction(HugeIcons.MusicNote03, R.string.audio, onPickAudio))
                         }
-                        add(AttachmentAction(HugeIcons.Files02, R.string.upload_file, onPickFile))
+                        add(AttachmentAction(HugeIcons.Files02, R.string.upload_file) {
+                            page = FilesPickerPage.UPLOAD_SOURCE
+                        })
                         onStartVoiceMode?.let { start ->
                             add(AttachmentAction(HugeIcons.Voice, R.string.chat_page_voice_title, start))
                         }

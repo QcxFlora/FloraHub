@@ -177,6 +177,16 @@ class ChatInputState {
     }
 
     /**
+     * 追加只给模型看的提示。界面上不渲染 Notice，组装请求时才由 expandNotices 展开成 user 消息。
+     */
+    fun addNotices(notices: List<UIMessagePart.Notice>) {
+        if (notices.isEmpty()) return
+        val newMessage = messageContent.toMutableList()
+        newMessage.addAll(notices)
+        messageContent = newMessage
+    }
+
+    /**
      * 仅删除当前输入组件临时新增的本地文件。
      * 编辑历史消息时，原有附件不在这里删除，由会话层统一做差异清理。
      */
