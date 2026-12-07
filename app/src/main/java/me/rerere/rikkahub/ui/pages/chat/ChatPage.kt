@@ -607,7 +607,7 @@ private fun ChatFilesPickerSheet(
             },
             subAgentEnabled = conversation.subAgentEnabled ?: setting.defaultEnableSubAgent,
             onToggleSubAgent = vm::setSubAgentEnabled,
-            subAgentModelId = conversation.subAgentModelId,
+            subAgentModelId = conversation.subAgentModelId ?: setting.subAgentModelId,
             onSelectSubAgentModel = vm::setSubAgentModel,
             maxSubAgents = conversation.maxSubAgents ?: DEFAULT_MAX_SUB_AGENTS,
             onChangeMaxSubAgents = vm::setMaxSubAgents,

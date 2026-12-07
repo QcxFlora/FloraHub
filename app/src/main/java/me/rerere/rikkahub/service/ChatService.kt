@@ -261,8 +261,9 @@ class ChatService(
                 "This conversation already has $running sub-agents running; the limit is $limit. " +
                     "Wait for one to finish, or raise the limit in the chat input menu."
             }
-            // 子代理模型：会话单独指定的 > 当前对话的模型
+            // 子代理模型：会话单独指定的 > 设置里的默认子代理模型 > 当前对话的模型
             val modelId = parent.subAgentModelId
+                ?: settings.subAgentModelId
                 ?: settings.getChatModelOf(parent)?.id
                 ?: settings.fastModelId
             val childId = Uuid.random()

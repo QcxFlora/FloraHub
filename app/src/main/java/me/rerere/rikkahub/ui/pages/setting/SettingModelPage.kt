@@ -269,13 +269,13 @@ private fun ModelSettingsPage(settings: Settings, vm: SettingVM, contentPadding:
                 formItem(
                     headlineContent = { Text("子代理模型") },
                     supportingContent = {
-                        Text("子代理默认使用的模型。没设置时跟随快速模型。")
+                        Text("子代理默认使用的模型。会话里没单独指定、这里也没设置时，跟随当前对话的模型。")
                     },
                 ) {
                     ModelField(
                         model = subAgentModel.currentModel,
                         onClick = { subAgentModel.open() },
-                        placeholder = "跟随快速模型",
+                        placeholder = "跟随当前对话",
                         onClear = { vm.updateSettings { latest -> latest.copy(subAgentModelId = null) } },
                     )
                 }
