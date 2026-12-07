@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
@@ -27,12 +28,15 @@ import kotlinx.coroutines.isActive
 import me.rerere.ai.provider.ProviderManager
 import me.rerere.ai.provider.ProviderQuota
 import me.rerere.ai.provider.ProviderSetting
+import me.rerere.ai.provider.QuotaQuery
+import me.rerere.ai.provider.QuotaQueryMode
 import me.rerere.ai.provider.UsageWindow
 import me.rerere.ai.provider.supportsQuota
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.DashboardSpeed02
 import me.rerere.hugeicons.stroke.MoneyBag02
 import me.rerere.rikkahub.R
+import me.rerere.rikkahub.data.web.WebQuotaFetcher
 import me.rerere.rikkahub.utils.SimpleCache
 import me.rerere.rikkahub.utils.toDp
 import org.koin.compose.koinInject
@@ -51,6 +55,7 @@ private val cache = SimpleCache.builder<String, ProviderQuota>()
 @Composable
 fun rememberProviderQuota(providerSetting: ProviderSetting): Result<ProviderQuota>? {
     val providerManager = koinInject<ProviderManager>()
+    val context = LocalContext.current
     // 查询配置或登录的账号变了要重新查
     val cacheKey = "${providerSetting.id}," + when (providerSetting) {
         is ProviderSetting.ApiKey -> providerSetting.quotaQuery.hashCode()
@@ -66,10 +71,8 @@ fun rememberProviderQuota(providerSetting: ProviderSetting): Result<ProviderQuot
             return@produceState
         }
         value = null
-        value = runCatching {
-            providerManager.getProviderByType(providerSetting).getQuota(providerSetting)
-                ?: error("Quota is not available")
-        }.onSuccess { cache.put(cacheKey, it) }
+        value = runCatching { queryQuota(providerManager, providerSetting, context) }
+            .onSuccess { cache.put(cacheKey, it) }
     }
     return quota
 }
@@ -96,19 +99,40 @@ fun rememberLiveProviderQuota(
     intervalMillis: Long = 1_000L,
 ): Result<ProviderQuota>? {
     val providerManager = koinInject<ProviderManager>()
+    val context = LocalContext.current
+    // 网页模式每次都要开一个 WebView，不能一秒一次
+    val interval = if (providerSetting.webQuotaQuery() != null) 30_000L else intervalMillis
     var result by remember(providerSetting.id, providerSetting.hashCode()) {
         mutableStateOf<Result<ProviderQuota>?>(null)
     }
     LaunchedEffect(providerSetting.id, providerSetting.hashCode()) {
         while (currentCoroutineContext().isActive) {
-            result = runCatching {
-                providerManager.getProviderByType(providerSetting).getQuota(providerSetting)
-                    ?: error("Quota is not available")
-            }
-            delay(intervalMillis)
+            result = runCatching { queryQuota(providerManager, providerSetting, context) }
+            delay(interval)
         }
     }
     return result
+}
+
+/** 网页模式的查询配置；没填地址或没标记时返回 null，回落到接口查询 */
+private fun ProviderSetting.webQuotaQuery(): QuotaQuery? =
+    (this as? ProviderSetting.ApiKey)?.quotaQuery?.takeIf {
+        it.mode == QuotaQueryMode.WEB && it.webUrl.isNotBlank() && it.webXPath.isNotBlank()
+    }
+
+private suspend fun queryQuota(
+    providerManager: ProviderManager,
+    providerSetting: ProviderSetting,
+    context: android.content.Context,
+): ProviderQuota {
+    val web = providerSetting.webQuotaQuery()
+    if (web != null) {
+        return ProviderQuota.Balance(
+            WebQuotaFetcher.fetch(context, web.webUrl, web.webXPath)
+        )
+    }
+    return providerManager.getProviderByType(providerSetting).getQuota(providerSetting)
+        ?: error("Quota is not available")
 }
 
 /** 和 [ProviderQuotaText] 一样，但每秒重新查询 */

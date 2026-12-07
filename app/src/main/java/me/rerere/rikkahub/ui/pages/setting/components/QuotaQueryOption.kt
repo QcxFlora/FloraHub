@@ -33,6 +33,7 @@ import me.rerere.ai.provider.CustomHeader
 import me.rerere.ai.provider.ProviderSetting
 import me.rerere.ai.provider.QuotaQuery
 import me.rerere.ai.provider.QuotaQueryMethod
+import me.rerere.ai.provider.QuotaQueryMode
 import me.rerere.ai.provider.renderQuotaTemplate
 import me.rerere.common.http.isJsonExprValid
 import me.rerere.rikkahub.R
@@ -79,6 +80,63 @@ fun SettingProviderQuotaQuery(
                 Column(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        QuotaQueryMode.entries.forEachIndexed { index, mode ->
+                            SegmentedButton(
+                                selected = query.mode == mode,
+                                onClick = { onEdit(query.copy(mode = mode)) },
+                                shape = SegmentedButtonDefaults.itemShape(index, QuotaQueryMode.entries.size),
+                            ) {
+                                Text(if (mode == QuotaQueryMode.HTTP) "接口" else "网页")
+                            }
+                        }
+                    }
+                    if (query.mode == QuotaQueryMode.WEB) {
+                        OutlinedTextField(
+                            value = query.webUrl,
+                            onValueChange = { onEdit(query.copy(webUrl = it)) },
+                            label = { Text("余额网页地址") },
+                            placeholder = { Text("https://example.com/billing") },
+                            modifier = Modifier.fillMaxWidth(),
+                            textStyle = codeStyle,
+                        )
+                        var markOpen by remember { mutableStateOf(false) }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            TextButton(
+                                onClick = { markOpen = true },
+                                enabled = query.webUrl.isNotBlank(),
+                            ) {
+                                Text("打开网页并标记余额")
+                            }
+                            if (query.webXPath.isNotBlank()) {
+                                TextButton(
+                                    onClick = { onEdit(query.copy(webXPath = "", webSample = "")) },
+                                ) {
+                                    Text("清除标记")
+                                }
+                            }
+                        }
+                        if (query.webSample.isNotBlank()) {
+                            Text(
+                                text = "已标记：${query.webSample}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (markOpen) {
+                            QuotaWebMarkDialog(
+                                url = query.webUrl,
+                                onDismiss = { markOpen = false },
+                                onMarked = { xpath, sample ->
+                                    onEdit(query.copy(webXPath = xpath, webSample = sample))
+                                    markOpen = false
+                                },
+                            )
+                        }
+                    } else {
                     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                         QuotaQueryMethod.entries.forEachIndexed { index, method ->
                             SegmentedButton(
@@ -179,6 +237,7 @@ fun SettingProviderQuotaQuery(
                         ) {
                             Text(stringResource(R.string.setting_model_page_reset_to_default))
                         }
+                    }
                     }
                 }
             }

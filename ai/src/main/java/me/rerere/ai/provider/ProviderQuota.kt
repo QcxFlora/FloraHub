@@ -39,6 +39,14 @@ data class UsageWindow(
 @Serializable
 data class QuotaQuery(
     val enabled: Boolean = false,
+    // HTTP：按 url/headers 请求接口取 JSON；WEB：打开网页，取标记的那段文字
+    val mode: QuotaQueryMode = QuotaQueryMode.HTTP,
+    // 网页模式：余额页地址
+    val webUrl: String = "",
+    // 标记时记录的节点路径，抓取时按它取文字
+    val webXPath: String = "",
+    // 标记时的文字样例，只用于界面确认
+    val webSample: String = "",
     val method: QuotaQueryMethod = QuotaQueryMethod.GET,
     val url: String = "{{baseUrl}}/credits",
     // 鉴权头也在这里配置，默认值按提供商类型给
@@ -60,6 +68,16 @@ data class QuotaQuery(
 enum class QuotaQueryMethod {
     GET,
     POST,
+}
+
+/** 额度查询的取值方式 */
+@Serializable
+enum class QuotaQueryMode {
+    /** 请求接口，按 JSON 路径取值 */
+    HTTP,
+
+    /** 打开余额网页，取用户长按标记的那段文字 */
+    WEB,
 }
 
 /** 是否有额度可查，界面据此决定要不要显示 */
