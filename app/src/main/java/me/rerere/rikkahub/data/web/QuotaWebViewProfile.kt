@@ -1,6 +1,7 @@
 package me.rerere.rikkahub.data.web
 
 import android.annotation.SuppressLint
+import android.graphics.Color
 import android.webkit.CookieManager
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -9,21 +10,32 @@ import android.webkit.WebView
  * 余额网页统一用这套 WebView 配置。
  *
  * 标记页和抓取页必须是同一个身份：UA 不同会让站点返回不同页面，
- * Cookie 不共享会让"登录一次就能抓"不成立。
+ * Cookie 不共享会让「登录一次就能抓」不成立。
  */
 @SuppressLint("SetJavaScriptEnabled")
 internal fun WebView.applyQuotaProfile() {
-    settings.javaScriptEnabled = true
-    settings.domStorageEnabled = true
-    settings.useWideViewPort = true
-    settings.loadWithOverviewMode = true
-    settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-    // 登录按钮常用 window.open，不开多窗口的话请求会被直接丢掉，页面停在原地像卡死
-    settings.setSupportMultipleWindows(true)
-    // 默认 UA 带 "; wv"，不少站点对 WebView 直接返回空白页
-    settings.userAgentString = settings.userAgentString
-        ?.replace("; wv", "")
-        ?.replace(Regex("Version/\\d+\\.\\d+ "), "")
+    setBackgroundColor(Color.WHITE)
+    settings.apply {
+        javaScriptEnabled = true
+        domStorageEnabled = true
+        databaseEnabled = true
+        useWideViewPort = true
+        loadWithOverviewMode = true
+        // 页面自己缩放，别把桌面版布局挤成一列
+        setSupportZoom(true)
+        builtInZoomControls = true
+        displayZoomControls = false
+        mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+        // 登录按钮常用 window.open，不开多窗口的话请求会被直接丢掉，页面停在原地像卡死
+        setSupportMultipleWindows(true)
+        javaScriptCanOpenWindowsAutomatically = true
+        mediaPlaybackRequiresUserGesture = false
+        cacheMode = WebSettings.LOAD_DEFAULT
+        // 默认 UA 带 "; wv"，不少站点对 WebView 直接返回空白页
+        userAgentString = userAgentString
+            ?.replace("; wv", "")
+            ?.replace(Regex("Version/\\d+\\.\\d+ "), "")
+    }
     CookieManager.getInstance().apply {
         setAcceptCookie(true)
         // SSO 站点常把登录态放在跨域 iframe 里，不打开第三方 Cookie 就等于没登录

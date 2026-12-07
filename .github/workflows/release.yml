@@ -21,17 +21,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # tag 必须和 versionName 一致，避免打错 tag 发出版本号对不上的包
+      # tag 必须和 VERSION 基线一致，避免打错 tag 发出版本号对不上的包
       - name: Check version
         id: version
         run: |
           TAG="${GITHUB_REF_NAME}"
-          VERSION_NAME=$(sed -n 's/^ *versionName = "\(.*\)"/\1/p' app/build.gradle.kts)
+          [ -f VERSION ] || { echo "::error::仓库根缺少 VERSION 文件"; exit 1; }
+          VERSION_NAME="$(tr -d '[:space:]' < VERSION)"
           if [ "$TAG" != "$VERSION_NAME" ]; then
-            echo "::error::tag ($TAG) 与 versionName ($VERSION_NAME) 不一致"
+            echo "::error::tag ($TAG) 与 VERSION 基线 ($VERSION_NAME) 不一致"
             exit 1
           fi
           echo "version=$TAG" >> "$GITHUB_OUTPUT"
+          # 与每日构建共用同一条 versionCode 递增序列：时间戳 / 30 秒
+          echo "code=$(( $(date +%s) / 30 ))" >> "$GITHUB_OUTPUT"
 
       # 与 Android Studio 自带的 JetBrains Runtime 21 保持一致
       - name: Set up JDK
@@ -83,12 +86,25 @@ jobs:
       # 两个渠道必须分开跑：splits.abi 按命令里是否含 bundle 任务决定是否拆分，
       # 放在同一条命令里 APK 就不会按 ABI 拆分了
       - name: Build GitHub APK
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.version }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleGithubRelease
+          [ -n "$VERSION_CODE" ] || { echo "::error::versionCode 为空"; exit 1; }
+          ./gradlew assembleGithubRelease \
+            -PversionNameOverride="$VERSION_NAME" \
+            -PversionCodeOverride="$VERSION_CODE"
 
       - name: Build Play AAB
-        run: ./gradlew bundlePlayRelease
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.version }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+        run: |
+          [ -n "$VERSION_CODE" ] || { echo "::error::versionCode 为空"; exit 1; }
+          ./gradlew bundlePlayRelease \
+            -PversionNameOverride="$VERSION_NAME" \
+            -PversionCodeOverride="$VERSION_CODE"
 
       # 只发 arm64 APK，文件名带版本号；mapping 压缩成 zip，解压后用 retrace 还原崩溃堆栈
       - name: Prepare release assets

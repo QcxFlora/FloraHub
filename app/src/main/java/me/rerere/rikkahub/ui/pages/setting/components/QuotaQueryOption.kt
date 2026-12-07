@@ -5,6 +5,9 @@ import me.rerere.hugeicons.stroke.Add01
 import me.rerere.hugeicons.stroke.ArrowDown01
 import me.rerere.hugeicons.stroke.ArrowUp01
 import me.rerere.hugeicons.stroke.Delete01
+import android.app.Activity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -27,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import me.rerere.ai.provider.CustomHeader
@@ -54,6 +58,20 @@ fun SettingProviderQuotaQuery(
     val query = provider.quotaQuery
     var expand by remember { mutableStateOf(false) }
     val codeStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = JetbrainsMono)
+    val context = LocalContext.current
+    // 网页在独立全屏页里打开：对话框里的 WebView 画不出 SPA，登录也用不了新窗口
+    val webLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val data = result.data
+            val xpath = data?.getStringExtra(QuotaWebActivity.EXTRA_XPATH).orEmpty()
+            if (xpath.isNotBlank()) {
+                val sample = data?.getStringExtra(QuotaWebActivity.EXTRA_SAMPLE).orEmpty()
+                onEdit(query.copy(webXPath = xpath, webSample = sample))
+            }
+        }
+    }
     CardGroup(modifier = modifier) {
         formItem(
             headlineContent = { Text(stringResource(R.string.setting_provider_page_balance_info)) },
@@ -100,13 +118,14 @@ fun SettingProviderQuotaQuery(
                             modifier = Modifier.fillMaxWidth(),
                             textStyle = codeStyle,
                         )
-                        var markOpen by remember { mutableStateOf(false) }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             TextButton(
-                                onClick = { markOpen = true },
+                                onClick = {
+                                    webLauncher.launch(QuotaWebActivity.intent(context, query.webUrl))
+                                },
                                 enabled = query.webUrl.isNotBlank(),
                             ) {
                                 Text("打开网页并标记余额")
@@ -124,16 +143,6 @@ fun SettingProviderQuotaQuery(
                                 text = "已标记：${query.webSample}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        if (markOpen) {
-                            QuotaWebMarkDialog(
-                                url = query.webUrl,
-                                onDismiss = { markOpen = false },
-                                onMarked = { xpath, sample ->
-                                    onEdit(query.copy(webXPath = xpath, webSample = sample))
-                                    markOpen = false
-                                },
                             )
                         }
                     } else {

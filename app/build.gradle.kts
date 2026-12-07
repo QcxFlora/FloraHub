@@ -12,6 +12,43 @@ plugins {
     alias(libs.plugins.baselineprofile)
 }
 
+// ---------------------------------------------------------------- 版本号来源
+// 基线只有一个来源：仓库根目录的 VERSION（三段式，如 3.3.4）。
+// 流水线用 -PversionNameOverride / -PversionCodeOverride 注入「基线.流水线号」和递增的 versionCode；
+// 本地直接构建不带这两个属性，回落到 VERSION 基线 + 迁移前的 versionCode 201。
+val versionBaseline: String = rootProject.file("VERSION")
+    .takeIf { it.isFile }
+    ?.readText()
+    ?.trim()
+    ?.takeIf { it.isNotEmpty() }
+    ?: "3.3.4"
+
+val versionNameOverride: String? = providers.gradleProperty("versionNameOverride").orNull
+
+val versionCodeOverride: Int? = providers.gradleProperty("versionCodeOverride").orNull?.let { raw ->
+    raw.toIntOrNull() ?: throw GradleException("versionCodeOverride 必须是整数，收到：'$raw'")
+}
+
+require(Regex("""^\d+\.\d+\.\d+$""").matches(versionBaseline)) {
+    "版本基线必须是三段式 x.y.z（如 3.3.4），不要写四段；" +
+        "当前 VERSION 内容是：'$versionBaseline'"
+}
+
+versionNameOverride?.let { value ->
+    require(Regex("""^\d+\.\d+\.\d+(\.\d+)?$""").matches(value)) {
+        "versionNameOverride 必须是「基线」或「基线.流水线号」，如 3.3.4.128，收到：'$value'"
+    }
+}
+
+versionCodeOverride?.let { value ->
+    require(value in 1..2_100_000_000) {
+        "versionCodeOverride 必须在 1..2100000000 之间，收到：$value"
+    }
+}
+
+// versionCode 由流水线按「时间戳 / 30 秒」算出来：每日构建与正式版共用同一条递增序列，
+// 永远大于历史版本，且远小于 Android 上限 2_100_000_000
+
 android {
     namespace = "me.rerere.rikkahub"
     compileSdk {
@@ -24,8 +61,9 @@ android {
         applicationId = "io.github.qcxflora.florahub"
         minSdk = 26
         targetSdk = 37
-        versionCode = 201
-        versionName = "3.3.4"
+        // 版本号：CI 用 -P 注入优先，没有注入就回落到 VERSION 基线和历史 versionCode
+        versionCode = versionCodeOverride ?: 201
+        versionName = versionNameOverride ?: versionBaseline
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

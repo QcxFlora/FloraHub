@@ -49,6 +49,34 @@ jobs:
         with:
           fetch-depth: 0
 
+      # 版本基线的唯一来源是仓库根的 VERSION（三段式），流水线号由 GitHub 追加成「基线.流水线号」
+      - name: Read version baseline
+        id: version
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          [ -f VERSION ] || { echo "::error::仓库根缺少 VERSION 文件"; exit 1; }
+          BASELINE="$(tr -d '[:space:]' < VERSION)"
+          if ! printf '%s' "$BASELINE" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::VERSION 必须是三段式 x.y.z（如 3.3.4），当前是 '$BASELINE'"
+            exit 1
+          fi
+          if ! printf '%s' "$RUN_NUMBER" | grep -Eq '^[0-9]+$'; then
+            echo "::error::GITHUB_RUN_NUMBER 不是数字：'$RUN_NUMBER'"
+            exit 1
+          fi
+          # 展示版本 = 基线.流水线号；versionCode 取「当前时间戳 / 30 秒」，
+          # 与正式版共用同一条递增序列，避免 nightly 装过的机器装不上正式版
+          VERSION_CODE=$(( $(date +%s) / 30 ))
+          if [ "$VERSION_CODE" -gt 2100000000 ]; then
+            echo "::error::算出的 versionCode $VERSION_CODE 超过 Android 上限 2100000000"
+            exit 1
+          fi
+          echo "name=${BASELINE}.${RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          echo "code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "版本号 ${BASELINE}.${RUN_NUMBER}（versionCode ${VERSION_CODE}）"
+
       # 与 Android Studio 自带的 JetBrains Runtime 21 保持一致
       - name: Set up JDK
         uses: actions/setup-java@v4
@@ -83,7 +111,7 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          key: ${{ runner.os }}-gradle-${{ hashFiles('gradle/libs.versions.toml', 'gradle/**/*.toml', 'gradle/wrapper/gradle-wrapper.properties', 'settings.gradle.kts', 'build.gradle.kts', 'build-logic/**/*.gradle.kts', '**/build.gradle.kts', '**/*.gradle') }}
 
       - name: Prepare build files
         env:
@@ -107,10 +135,30 @@ jobs:
           grep -q '^keyAlias=' local.properties || { echo "::error::SIGNING_CONFIG 缺少 keyAlias"; exit 1; }
           grep -q '^keyPassword=' local.properties || { echo "::error::SIGNING_CONFIG 缺少 keyPassword"; exit 1; }
 
-      - name: Gradle Build
+      # 单元测试与 lint 任何一步失败都直接让 workflow 失败，不加 continue-on-error
+      - name: Unit tests
         run: |
+          set -e
           chmod +x gradlew
-          ./gradlew assembleGithubRelease
+          # 库模块跑各自的 debug 单元测试；app 有 distribution 渠道维度，没有 testDebugUnitTest，用 githubDebug
+          ./gradlew testDebugUnitTest :app:testGithubDebugUnitTest --stacktrace
+
+      - name: Lint
+        run: ./gradlew lintDebug :app:lintGithubDebug --stacktrace
+
+      - name: Gradle Build
+        env:
+          # 版本号从上面的 output 走环境变量进 shell，避免 ${{ }} 直接拼进命令行时出现空值
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+        run: |
+          set -e
+          chmod +x gradlew
+          [ -n "$VERSION_NAME" ] || { echo "::error::VERSION_NAME 为空，版本注入失败"; exit 1; }
+          [ -n "$VERSION_CODE" ] || { echo "::error::VERSION_CODE 为空，版本注入失败"; exit 1; }
+          ./gradlew assembleGithubRelease \
+            -PversionNameOverride="$VERSION_NAME" \
+            -PversionCodeOverride="$VERSION_CODE"
 
       # 把 APK 直接发布为 Prerelease，用户点链接即可下载单个 apk，无需登录、无需解压
       - name: Publish nightly prerelease
