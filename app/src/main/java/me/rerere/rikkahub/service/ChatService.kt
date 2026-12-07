@@ -582,7 +582,9 @@ class ChatService(
      * 正在生成时这一轮在下一步请求模型前取走；空闲时主动开一轮，不用等用户再发消息。
      */
     fun postNotice(conversationId: Uuid, key: String, notice: UIMessagePart.Notice) {
-        sessionManager.getOrCreate(conversationId).inbox.post(key, notice)
+        // 会话已经不在了（删了或回收很久）就不再凭空创建；任务状态还在，重新打开时可以查
+        val session = sessionManager.get(conversationId) ?: return
+        session.inbox.post(key, notice)
         dispatchInbox(conversationId)
     }
 
@@ -1538,8 +1540,7 @@ class ChatService(
         sessionManager.removeIfIdle(session)
         draftStore.discard(conversationId)
         _conversationDeletedFlow.emit(conversationId)
-        // 后台命令随会话一起终止, 撤销删除也不会恢复; 终止要等宽限期, 不阻塞删除
-        appScope.launch { backgroundShellManager.killConversation(conversationId) }
+        // 后台任务独立于对话运行：删了对话也让它跑完，结果留在任务列表里，不在这里终止
         // 记忆库跟着对话走：对话没了，它的记忆也不留
         memoryRepository.deleteAll(conversationId.toString())
     }

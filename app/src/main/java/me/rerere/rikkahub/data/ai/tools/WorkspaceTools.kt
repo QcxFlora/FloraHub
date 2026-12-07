@@ -1,6 +1,7 @@
 package me.rerere.rikkahub.data.ai.tools
 
 import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
@@ -67,6 +68,7 @@ suspend fun createWorkspaceTools(
         }
         add(createShellTool(workspaceId, layout, ::needsApproval, workspaceRepository, shellCwd, background))
         if (background != null) {
+            add(createShellListTool(background))
             add(createShellOutputTool(background))
             add(createShellKillTool(background))
         }
@@ -335,6 +337,32 @@ private fun createShellTool(
             }
         }
         listOf(UIMessagePart.Text(output.toString()))
+    },
+)
+
+private fun createShellListTool(background: BackgroundShell) = Tool(
+    name = "workspace_shell_list",
+    description = """
+        List every background command started from this conversation, newest last: task id, status
+        (running / exited / killed), exit code and a preview of the command. Background commands keep
+        running even when the conversation stops or the page is closed, so check here before starting
+        more work or when the user asks what is still running.
+    """.trimIndent().replace("\n", " "),
+    parameters = { InputSchema.Obj(properties = buildJsonObject { }) },
+    execute = {
+        val payload = buildJsonArray {
+            background.manager.tasksOf(background.conversationId).forEach { task ->
+                add(buildJsonObject {
+                    put("task_id", task.id)
+                    put("status", task.status.name.lowercase())
+                    put("command", task.command.take(120))
+                    task.exitCode?.let { put("exitCode", it) }
+                    put("startedAt", task.startedAt)
+                    task.endedAt?.let { put("endedAt", it) }
+                })
+            }
+        }
+        listOf(UIMessagePart.Text(payload.toString()))
     },
 )
 
