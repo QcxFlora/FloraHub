@@ -247,21 +247,18 @@ private fun createShellTool(
         }
         if (background != null) {
             append(
-                "Set run_in_background for long-running commands such as dev servers, watchers or long builds; " +
-                    "processes left running with `&` are killed when the command returns. "
+                "Commands always run in the background: you get a task id immediately and the command keeps " +
+                    "running after this turn ends. Read what it printed with workspace_shell_output. "
             )
         }
         append("Requires Rootfs to be installed and ready. ")
         if (background != null) {
             append(
-                "Commands run in the background by default so the conversation never has to wait for them: " +
-                    "you get a task id immediately. Do not poll with workspace_shell_output or workspace_shell_list. " +
-                    "When you have nothing useful to do until a background command finishes, end your turn: " +
-                    "say what is still running and that you will continue when it is done. The finish notice " +
-                    "will wake you up automatically. Always keep run_in_background true unless the very next " +
-                    "step literally cannot be written without this command's output (for example a single ls " +
-                    "or cat you are about to quote); a foreground command blocks the whole conversation until " +
-                    "it exits. Give every background command a short description so the task list stays readable. "
+                "The conversation never waits for a command: you get a task id immediately and the user can " +
+                    "keep talking. Do not poll with workspace_shell_output or workspace_shell_list. When you have " +
+                    "nothing useful to do until a command finishes, end your turn: say what is still running and " +
+                    "that you will continue when it is done. The finish notice will wake you up automatically. " +
+                    "Give every command a short description so the task list stays readable. "
             )
         }
     },
@@ -323,29 +320,15 @@ private fun createShellTool(
         val params = it.jsonObject
         val command = params.string("command") ?: error("command is required")
         val cwd = layout.relativeToWorkspace(params.string("cwd") ?: defaultCwd.orEmpty())
-        val runInBackground = params.string("run_in_background")?.toBooleanStrictOrNull() ?: (background != null)
-        val output = if (runInBackground && background != null) {
-            background.manager.start(
-                background.conversationId,
-                workspaceId,
-                command,
-                cwd,
-                title = params.string("description").orEmpty(),
-            ).toJson()
-        } else {
-            val timeoutMillis = params.string("timeout")?.toLongOrNull()
-                ?.coerceIn(1L, SHELL_TIMEOUT_MAX_SECONDS)
-                ?.times(1_000L)
-                ?: WorkspaceManager.DEFAULT_COMMAND_TIMEOUT_MS
-            val result = workspaceRepository.executeCommand(workspaceId, command, cwd, timeoutMillis)
-            buildJsonObject {
-                put("exitCode", result.exitCode)
-                put("stdout", result.stdout)
-                put("stderr", result.stderr)
-                put("timedOut", result.timedOut)
-                if (result.truncated) put("truncated", true)
-            }
-        }
+        // 命令一律后台执行：前台命令会在它退出前占住整个对话，用户这期间发的消息只能干等
+        val shell = checkNotNull(background) { "workspace_shell requires a bound workspace" }
+        val output = shell.manager.start(
+            shell.conversationId,
+            workspaceId,
+            command,
+            cwd,
+            title = params.string("description").orEmpty(),
+        ).toJson()
         listOf(UIMessagePart.Text(output.toString()))
     },
 )
