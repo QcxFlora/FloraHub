@@ -77,9 +77,8 @@ fun List<UIMessagePart>.groupMessageParts(): List<MessagePartBlock> {
                 currentThinkingSteps.add(ThinkingStep.ServerToolStep(part))
             }
 
-            is UIMessagePart.Notice -> {
-                currentThinkingSteps.add(ThinkingStep.NoticeStep(part))
-            }
+            // 通知只在这一轮给模型看，用完即弃，不进界面
+            is UIMessagePart.Notice -> Unit
 
             // 只承载 thoughtSignature 等元数据的空文本不显示，也不打断思考块
             is UIMessagePart.Text if part.text.isEmpty() -> Unit

@@ -318,6 +318,9 @@ class ChatService(
     }
 
     private fun onSessionGenerationFinished(session: ConversationSession, cause: Throwable?) {
+        // 通知只在这一轮有效：模型已经看过并回应，之后从消息里抹掉，历史请求不再带上
+        appScope.launch { clearNotices(session) }
+
         // 子代理这一轮结束：把最终回复作为通知交回主会话。
         // 主会话空闲时通知会立刻开一轮，模型据此向用户汇报；正在生成时在下一步取走。
         session.state.value.parentConversationId?.let { parentId ->
@@ -733,11 +736,9 @@ class ChatService(
                 )
                 // 加载前不知道是否在等审批；审批后执行完工具，这一轮会自己取走通知
                 if (session.state.value.isAwaitingToolApproval) return@launchGenerationJob
-                val notices = session.inbox.takeNotices()
-                if (notices.isEmpty()) return@launchGenerationJob
-                // 存成 user 节点：重新生成和分支都和普通消息一样
-                session.update { it.copy(messageNodes = it.messageNodes + notices.toNoticeNode()) }
-                session.flush()
+                if (session.inbox.notices.isEmpty()) return@launchGenerationJob
+                // 通知不单独成节点：这一轮开始时由 pendingParts 注进上一条助手消息，
+                // 模型接着上一条回复写，界面不会多出一个任务节点，历史里也不会留下
                 runTurn(session)
                 _generationDoneFlow.emit(conversationId)
             } catch (e: NotFoundException) {
@@ -749,6 +750,36 @@ class ChatService(
         }
         session.setJob(job)
         return job
+    }
+
+    /**
+     * 抹掉消息里的通知。
+     *
+     * 通知是一次性事件：这一轮开始时注进助手消息交给模型，回复写完后就没有用了。
+     * 留着会让之后每一轮请求都重复带上，界面上也没有对应的东西可以显示。
+     */
+    private suspend fun clearNotices(session: ConversationSession) {
+        val hasNotice = session.state.value.messageNodes.any { node ->
+            node.currentMessage.parts.any { it is UIMessagePart.Notice }
+        }
+        if (!hasNotice) return
+        session.update { latest ->
+            latest.copy(
+                messageNodes = latest.messageNodes.mapNotNull { node ->
+                    val current = node.currentMessage
+                    if (current.parts.none { it is UIMessagePart.Notice }) return@mapNotNull node
+                    val kept = current.parts.filterNot { it is UIMessagePart.Notice }
+                    // 整条消息只有通知，直接去掉这个节点
+                    if (kept.isEmpty()) return@mapNotNull null
+                    node.copy(
+                        messages = node.messages.mapIndexed { index, message ->
+                            if (index == node.selectIndex) message.copy(parts = kept) else message
+                        },
+                    )
+                },
+            )
+        }
+        session.flush()
     }
 
     private fun List<UIMessagePart.Notice>.toNoticeNode() =
