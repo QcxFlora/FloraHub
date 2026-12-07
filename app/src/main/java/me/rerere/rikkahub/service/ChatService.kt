@@ -736,7 +736,7 @@ class ChatService(
                 )
                 // 加载前不知道是否在等审批；审批后执行完工具，这一轮会自己取走通知
                 if (session.state.value.isAwaitingToolApproval) return@launchGenerationJob
-                if (session.inbox.notices.isEmpty()) return@launchGenerationJob
+                if (session.inbox.state.value.notices.isEmpty()) return@launchGenerationJob
                 // 通知不单独成节点：这一轮开始时由 pendingParts 注进上一条助手消息，
                 // 模型接着上一条回复写，界面不会多出一个任务节点，历史里也不会留下
                 runTurn(session)
