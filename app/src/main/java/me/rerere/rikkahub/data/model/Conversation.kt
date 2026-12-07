@@ -40,6 +40,10 @@ data class Conversation(
     val parentConversationId: Uuid? = null,
     // 这个会话是否允许拉起子代理；null 表示跟随设置里的默认值
     val subAgentEnabled: Boolean? = null,
+    // 子代理用的模型；null 表示跟随当前对话的模型
+    val subAgentModelId: Uuid? = null,
+    // 同时运行的子代理上限；null 表示用默认值
+    val maxSubAgents: Int? = null,
     @Transient
     val newConversation: Boolean = false
 ) {

@@ -108,6 +108,9 @@ import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 import org.koin.core.parameter.parametersOf
 import kotlin.uuid.Uuid
+import me.rerere.rikkahub.data.ai.tools.DEFAULT_MAX_SUB_AGENTS
+import androidx.compose.foundation.layout.size
+import me.rerere.hugeicons.stroke.Cancel01
 
 @Composable
 fun ChatPage(id: Uuid, text: String?, files: List<Uri>, nodeId: Uuid? = null) {
@@ -382,9 +385,12 @@ private fun ChatPageContent(
                 Column {
                 val subAgents by vm.subAgents.collectAsStateWithLifecycle()
                 if (subAgents.isNotEmpty()) {
+                    val subAgentJobs by vm.conversationJobs.collectAsStateWithLifecycle(emptyMap())
                     SubAgentStrip(
                         subAgents = subAgents,
+                        runningIds = subAgentJobs.keys,
                         onOpen = { navigateToChatPage(navController, chatId = it) },
+                        onStop = vm::stopSubAgent,
                     )
                 }
                 ChatInput(
@@ -601,6 +607,10 @@ private fun ChatFilesPickerSheet(
             },
             subAgentEnabled = conversation.subAgentEnabled ?: setting.defaultEnableSubAgent,
             onToggleSubAgent = vm::setSubAgentEnabled,
+            subAgentModelId = conversation.subAgentModelId,
+            onSelectSubAgentModel = vm::setSubAgentModel,
+            maxSubAgents = conversation.maxSubAgents ?: DEFAULT_MAX_SUB_AGENTS,
+            onChangeMaxSubAgents = vm::setMaxSubAgents,
             showCompressDialog = showCompressDialog,
             onShowCompressDialogChange = { showCompressDialog = it },
             onDismiss = { dismissAll() },
@@ -841,7 +851,12 @@ private fun ChatPageMenu(
 
 /** 主对话下面折叠显示的子代理，点一条进入它的对话 */
 @Composable
-private fun SubAgentStrip(subAgents: List<Conversation>, onOpen: (Uuid) -> Unit) {
+private fun SubAgentStrip(
+    subAgents: List<Conversation>,
+    runningIds: Set<Uuid>,
+    onOpen: (Uuid) -> Unit,
+    onStop: (Uuid) -> Unit,
+) {
     var expanded by remember { mutableStateOf(false) }
     Surface(
         shape = MaterialTheme.shapes.large,
@@ -885,7 +900,17 @@ private fun SubAgentStrip(subAgents: List<Conversation>, onOpen: (Uuid) -> Unit)
                             style = MaterialTheme.typography.bodyMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
                         )
+                        if (child.id in runningIds) {
+                            IconButton(onClick = { onStop(child.id) }) {
+                                Icon(
+                                    imageVector = HugeIcons.Cancel01,
+                                    contentDescription = "停止这个子代理",
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
                     }
                 }
             }

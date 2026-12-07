@@ -2,6 +2,9 @@ package me.rerere.rikkahub.data.ai.tools
 
 import kotlin.uuid.Uuid
 
+/** 一个对话同时能跑多少个子代理（会话没设置上限时用这个） */
+const val DEFAULT_MAX_SUB_AGENTS = 3
+
 /** 子代理会话的摘要，工具和界面共用的只读视图 */
 data class SubAgentSummary(
     val id: Uuid,

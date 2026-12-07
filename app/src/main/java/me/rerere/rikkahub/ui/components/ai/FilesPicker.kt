@@ -85,6 +85,12 @@ import me.rerere.rikkahub.ui.hooks.ChatInputState
 import me.rerere.rikkahub.utils.formatNumber
 import me.rerere.workspace.WorkspaceShellStatus
 import org.koin.compose.koinInject
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.TextButton
+import me.rerere.ai.provider.ModelType
+import me.rerere.rikkahub.ui.components.ai.ModelListSheet
+import me.rerere.rikkahub.ui.components.ai.rememberModelListState
 
 // 顺序决定切换方向：往后是进入下一级，往前是返回
 private enum class FilesPickerPage {
@@ -117,6 +123,10 @@ internal fun FilesPicker(
     // 会话级子代理开关
     subAgentEnabled: Boolean,
     onToggleSubAgent: (Boolean) -> Unit,
+    subAgentModelId: Uuid?,
+    onSelectSubAgentModel: (Uuid?) -> Unit,
+    maxSubAgents: Int,
+    onChangeMaxSubAgents: (Int) -> Unit,
     showCompressDialog: Boolean,
     onShowCompressDialogChange: (Boolean) -> Unit,
     onDismiss: () -> Unit,
@@ -130,6 +140,13 @@ internal fun FilesPicker(
 ) {
     val settings = LocalSettings.current
     val provider = chatModel?.findProvider(providers = settings.providers)
+    val subAgentModelState = rememberModelListState(
+        modelId = subAgentModelId,
+        providers = settings.providers,
+        type = ModelType.CHAT,
+    )
+    ModelListSheet(state = subAgentModelState) { model -> onSelectSubAgentModel(model.id) }
+    var showSubAgentLimit by remember { mutableStateOf(false) }
     val navController = LocalNavController.current
     val workspaceRepository: WorkspaceRepository = koinInject()
     val workspaces by workspaceRepository.listFlow().collectAsState(initial = emptyList())
@@ -224,7 +241,7 @@ internal fun FilesPicker(
                 val showMcp = settings.mcpServers.isNotEmpty()
                 // 限制了上下文消息数就是滚动上下文，旧消息会自动移出，不需要压缩
                 val showCompress = assistant.contextMessageLimit <= 0
-                val itemCount = 3 + listOf(showWorkspace, showWorkspace && showCwd, showMcp, showCompress).count { it }
+                val itemCount = 3 + (if (subAgentEnabled) 2 else 0) + listOf(showWorkspace, showWorkspace && showCwd, showMcp, showCompress).count { it }
                 var itemIndex = 0
                 Column(
                     verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
@@ -246,6 +263,25 @@ internal fun FilesPicker(
                         },
                     ) {
                         Text(if (subAgentEnabled) "子代理已开启" else "开启子代理", maxLines = 1)
+                    }
+
+                    if (subAgentEnabled) {
+                        SegmentedListItem(
+                            onClick = { subAgentModelState.open() },
+                            shapes = ListItemDefaults.segmentedShapes(index = itemIndex++, count = itemCount),
+                        ) {
+                            Text(
+                                text = "子代理模型：" + (subAgentModelState.currentModel?.displayName?.ifBlank { null }
+                                    ?: "跟随主对话"),
+                                maxLines = 1,
+                            )
+                        }
+                        SegmentedListItem(
+                            onClick = { showSubAgentLimit = true },
+                            shapes = ListItemDefaults.segmentedShapes(index = itemIndex++, count = itemCount),
+                        ) {
+                            Text("最多同时运行 $maxSubAgents 个子代理", maxLines = 1)
+                        }
                     }
 
                     if (showWorkspace) {
@@ -386,6 +422,30 @@ internal fun FilesPicker(
                 onUpdateWorkspaceCwd(newCwd)
             },
             onDismiss = { showCwdSheet = false },
+        )
+    }
+
+    if (showSubAgentLimit) {
+        AlertDialog(
+            onDismissRequest = { showSubAgentLimit = false },
+            title = { Text("最多同时运行") },
+            text = {
+                Column {
+                    Text("同时跑着的子代理达到这个数量后，再派活会直接报错，不会无限开新的。")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        (1..5).forEach { n ->
+                            FilterChip(
+                                selected = maxSubAgents == n,
+                                onClick = { onChangeMaxSubAgents(n) },
+                                label = { Text(n.toString()) },
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showSubAgentLimit = false }) { Text("完成") }
+            },
         )
     }
 

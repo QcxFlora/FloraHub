@@ -371,7 +371,23 @@ class ChatVM(
         chatService.setSubAgentEnabled(_conversationId, enabled)
     }
 
-    fun handleMessageEdit(parts: List<UIMessagePart>, messageId: Uuid) {        if (parts.isEmptyInputMessage()) return
+    fun setSubAgentModel(modelId: Uuid?) {
+        chatService.setSubAgentModel(_conversationId, modelId)
+    }
+
+    fun setMaxSubAgents(limit: Int) {
+        chatService.setMaxSubAgents(_conversationId, limit)
+    }
+
+    /** 停掉一个正在跑的子代理 */
+    fun stopSubAgent(subAgentId: Uuid) {
+        viewModelScope.launch {
+            chatService.stopGeneration(subAgentId)
+        }
+    }
+
+    fun handleMessageEdit(parts: List<UIMessagePart>, messageId: Uuid) {
+        if (parts.isEmptyInputMessage()) return
 
         viewModelScope.launch {
             chatService.editMessage(_conversationId, messageId, parts)

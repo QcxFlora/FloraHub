@@ -51,6 +51,7 @@ import me.rerere.rikkahub.data.ai.TranslationHandler
 import me.rerere.rikkahub.data.ai.mcp.McpManager
 import me.rerere.rikkahub.data.ai.prompts.buildCompressPrompt
 import me.rerere.rikkahub.data.ai.tools.InvalidMcpServerNamesException
+import me.rerere.rikkahub.data.ai.tools.DEFAULT_MAX_SUB_AGENTS
 import me.rerere.rikkahub.data.ai.tools.SubAgentHost
 import me.rerere.rikkahub.data.ai.tools.SubAgentSummary
 import me.rerere.rikkahub.data.ai.tools.shouldUseExternalWebSearch
@@ -252,8 +253,17 @@ class ChatService(
                 ?: error("Parent conversation $parentId not found")
             val settings = settingsStore.awaitLoaded()
             val assistant = settings.getStoredAssistantOf(parent)
-            // 子代理模型：设置里的默认子代理模型 > 快速模型
-            val modelId = settings.subAgentModelId
+            // 数量上限：同时跑着的子代理不超过会话设置的数量，防止一口气开一堆
+            val limit = parent.maxSubAgents ?: DEFAULT_MAX_SUB_AGENTS
+            val running = conversationRepo.getSubAgents(parentId)
+                .count { sessionManager.get(it.id)?.isGenerating == true }
+            require(running < limit) {
+                "This conversation already has $running sub-agents running; the limit is $limit. " +
+                    "Wait for one to finish, or raise the limit in the chat input menu."
+            }
+            // 子代理模型：会话单独指定的 > 当前对话的模型
+            val modelId = parent.subAgentModelId
+                ?: settings.getChatModelOf(parent)?.id
                 ?: settings.fastModelId
             val childId = Uuid.random()
             val childTitle = title.trim().ifBlank { "子代理 ${childId.toString().take(4)}" }
@@ -560,6 +570,20 @@ class ChatService(
     fun setSubAgentEnabled(conversationId: Uuid, enabled: Boolean) {
         appScope.launch {
             mutate(conversationId) { it.copy(subAgentEnabled = enabled) }
+        }
+    }
+
+    /** 子代理模型；null 表示跟随当前对话的模型 */
+    fun setSubAgentModel(conversationId: Uuid, modelId: Uuid?) {
+        appScope.launch {
+            mutate(conversationId) { it.copy(subAgentModelId = modelId) }
+        }
+    }
+
+    /** 同时运行的子代理上限 */
+    fun setMaxSubAgents(conversationId: Uuid, limit: Int) {
+        appScope.launch {
+            mutate(conversationId) { it.copy(maxSubAgents = limit.coerceIn(1, 10)) }
         }
     }
 
