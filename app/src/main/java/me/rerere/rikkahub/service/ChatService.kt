@@ -580,10 +580,20 @@ class ChatService(
      * 正在生成时这一轮在下一步请求模型前取走；空闲时主动开一轮，不用等用户再发消息。
      */
     fun postNotice(conversationId: Uuid, key: String, notice: UIMessagePart.Notice) {
-        // 会话已经不在了（删了或回收很久）就不再凭空创建；任务状态还在，重新打开时可以查
-        val session = sessionManager.get(conversationId) ?: return
-        session.inbox.post(key, notice)
-        dispatchInbox(conversationId)
+        val loaded = sessionManager.get(conversationId)
+        if (loaded != null) {
+            loaded.inbox.post(key, notice)
+            dispatchInbox(conversationId)
+            return
+        }
+        // 会话被回收了：数据库里还在就重新加载再投递，让后台任务完成时能把它叫回来；
+        // 会话已删除则不凭空创建
+        appScope.launch {
+            if (!conversationRepo.existsConversationById(conversationId)) return@launch
+            val session = sessionManager.getOrCreate(conversationId)
+            session.inbox.post(key, notice)
+            dispatchInbox(conversationId)
+        }
     }
 
     /** 会话空闲时从收件箱开始下一轮：先发用户输入，只剩通知时单独开一轮 */

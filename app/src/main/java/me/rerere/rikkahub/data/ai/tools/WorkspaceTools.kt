@@ -255,9 +255,11 @@ private fun createShellTool(
         if (background != null) {
             append(
                 "Commands run in the background by default so the conversation never has to wait for them: " +
-                    "you get a task id immediately. Do not poll with workspace_shell_output; you are notified " +
-                    "with the exit code and the last lines of output when the command finishes. Set " +
-                    "run_in_background to false only when the next step needs this command's output right away. "
+                    "you get a task id immediately. Do not poll with workspace_shell_output or workspace_shell_list. " +
+                    "When you have nothing useful to do until a background command finishes, end your turn: " +
+                    "say what is still running and that you will continue when it is done. The finish notice " +
+                    "will wake you up automatically. Set run_in_background to false only when the very next " +
+                    "step needs this command's output right away. "
             )
         }
     },

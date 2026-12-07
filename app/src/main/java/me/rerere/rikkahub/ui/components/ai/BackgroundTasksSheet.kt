@@ -20,7 +20,9 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -76,6 +78,8 @@ fun BackgroundTasksSheet(
     var selectedId by remember { mutableStateOf<String?>(null) }
     // 终止要等宽限期，等待期间按钮显示进行中
     var stopping by remember { mutableStateOf(emptySet<String>()) }
+    // 按一下停止先问一次，确认后才真的终止
+    var pendingStop by remember { mutableStateOf<String?>(null) }
     val now by produceState(System.currentTimeMillis()) {
         while (true) {
             delay(1_000)
@@ -83,13 +87,33 @@ fun BackgroundTasksSheet(
         }
     }
     val stop: (String) -> Unit = { id ->
+        pendingStop = null
         stopping = stopping + id
         scope.launch {
             onStop(id)
             stopping = stopping - id
         }
     }
+    val requestStop: (String) -> Unit = { id -> pendingStop = id }
     val selected = tasks.find { it.id == selectedId }
+
+    pendingStop?.let { id ->
+        val task = tasks.find { it.id == id }
+        AlertDialog(
+            onDismissRequest = { pendingStop = null },
+            title = { Text("停止这个任务？") },
+            text = {
+                Text(
+                    "会向正在运行的命令发送终止信号，已经产生的输出保留在日志里。
+
+" +
+                        (task?.command?.replace("\n", " ")?.trim() ?: id)
+                )
+            },
+            confirmButton = { TextButton(onClick = { stop(id) }) { Text("停止") } },
+            dismissButton = { TextButton(onClick = { pendingStop = null }) { Text("取消") } },
+        )
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -110,7 +134,7 @@ fun BackgroundTasksSheet(
                     now = now,
                     stopping = selected.id in stopping,
                     onBack = { selectedId = null },
-                    onStop = { stop(selected.id) },
+                    onStop = { requestStop(selected.id) },
                 )
             } else {
                 TaskList(
@@ -118,7 +142,7 @@ fun BackgroundTasksSheet(
                     now = now,
                     stopping = stopping,
                     onSelect = { selectedId = it },
-                    onStop = stop,
+                    onStop = requestStop,
                 )
             }
         }
