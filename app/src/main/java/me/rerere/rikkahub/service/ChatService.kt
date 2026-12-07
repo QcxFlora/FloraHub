@@ -86,6 +86,7 @@ import me.rerere.rikkahub.data.model.withoutConversationFields
 import me.rerere.rikkahub.data.model.withoutUnresumableToolCalls
 import me.rerere.rikkahub.data.repository.ConversationRepository
 import me.rerere.rikkahub.data.repository.FolderRepository
+import me.rerere.rikkahub.data.repository.MemoryRepository
 import me.rerere.rikkahub.web.BadRequestException
 import me.rerere.rikkahub.web.NotFoundException
 import java.net.ConnectException
@@ -124,6 +125,7 @@ class ChatService(
     private val conversationRepo: ConversationRepository,
     private val requestFactory: ChatRequestFactory,
     private val memoryConsolidationScheduler: MemoryConsolidationScheduler,
+    private val memoryRepository: MemoryRepository,
     private val translationHandler: TranslationHandler,
     private val metaGenerator: ConversationMetaGenerator,
     val mcpManager: McpManager,
@@ -1521,6 +1523,11 @@ class ChatService(
      * 还停在这个会话上的页面看到的是空会话，之后再发消息会新建记录，不会写回已删除的那条。
      */
     suspend fun deleteConversation(conversationId: Uuid) {
+        // 子代理跟着主对话走：先停下它们，再递归删掉，各自的记忆库也一起删
+        conversationRepo.getSubAgents(conversationId).forEach { child ->
+            stopGeneration(child.id)
+            deleteConversation(child.id)
+        }
         val session = sessionManager.getOrCreate(conversationId)
         discardQueuedMessages(session)
         session.replace(newConversation(conversationId), existsInDatabase = false) { previous ->
@@ -1533,6 +1540,8 @@ class ChatService(
         _conversationDeletedFlow.emit(conversationId)
         // 后台命令随会话一起终止, 撤销删除也不会恢复; 终止要等宽限期, 不阻塞删除
         appScope.launch { backgroundShellManager.killConversation(conversationId) }
+        // 记忆库跟着对话走：对话没了，它的记忆也不留
+        memoryRepository.deleteAll(conversationId.toString())
     }
 
     suspend fun deleteConversationsOfAssistant(assistantId: Uuid) {

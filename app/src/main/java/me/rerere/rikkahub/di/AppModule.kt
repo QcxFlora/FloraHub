@@ -137,6 +137,7 @@ val appModule = module {
             conversationRepo = get(),
             requestFactory = get(),
             memoryConsolidationScheduler = get(),
+            memoryRepository = get(),
             translationHandler = get(),
             metaGenerator = get(),
             mcpManager = get(),

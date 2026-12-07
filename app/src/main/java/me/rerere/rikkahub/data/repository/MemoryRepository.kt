@@ -40,6 +40,11 @@ class MemoryRepository(private val memoryDAO: MemoryDAO) {
     suspend fun getFiles(assistantId: String): List<MemoryFile> =
         memoryDAO.getFilesOfAssistant(assistantId).map { it.toMemoryFile() }
 
+    /** 删除整个记忆库，会话删除时调用 */
+    suspend fun deleteAll(memoryId: String) {
+        writeLock.withLock { memoryDAO.deleteFilesOfAssistant(memoryId) }
+    }
+
     suspend fun getFile(assistantId: String, path: String): MemoryFile? {
         val normalized = MemoryFile.normalizePath(path) ?: return null
         return memoryDAO.getFile(assistantId, normalized)?.toMemoryFile()

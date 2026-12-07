@@ -120,7 +120,8 @@ class ChatRequestFactory(
             conversationId = conversation.id,
             conversationSystemPrompt = conversation.customSystemPrompt,
             workspaceCwd = conversation.workspaceCwd,
-            memories = if (assistant.enableMemory) memoryRepository.getFiles(assistant.memoryId) else emptyList(),
+            // 记忆库跟着对话走：每个对话一份，删对话即删记忆
+            memories = if (assistant.enableMemory) memoryRepository.getFiles(conversation.id.toString()) else emptyList(),
             tools = chatToolFactory.createTools(
                 settings = settings,
                 assistant = assistant,
