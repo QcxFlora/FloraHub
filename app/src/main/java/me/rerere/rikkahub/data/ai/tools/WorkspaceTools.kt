@@ -422,7 +422,7 @@ private fun createShellOutputTool(background: BackgroundShell) = Tool(
 
 private fun createShellKillTool(background: BackgroundShell) = Tool(
     name = "workspace_shell_kill",
-    description = "Stop a background command started by workspace_shell with run_in_background, together with every process it started. Use it as soon as the task is no longer needed, or when the user asks to stop it; you can end tasks you started yourself.",
+    description = "Stop a background command started by workspace_shell with run_in_background, together with every process it started.",
     parameters = {
         InputSchema.Obj(
             properties = buildJsonObject {

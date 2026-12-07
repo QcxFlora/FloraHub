@@ -594,20 +594,22 @@ class ChatService(
 
     /**
      * 放入一条运行时通知，例如后台命令结束。
-     * 只记录，不主动开新一轮：AI 不应该自己开始输出。
-     * 正在生成时这一轮会在下一步请求模型前取走；空闲时留到下一条用户消息一起发。
+     * 正在生成时这一轮在下一步请求模型前取走；空闲时主动开一轮，不用等用户再发消息。
      */
     fun postNotice(conversationId: Uuid, key: String, notice: UIMessagePart.Notice) {
         val loaded = sessionManager.get(conversationId)
         if (loaded != null) {
             loaded.inbox.post(key, notice)
+            dispatchInbox(conversationId)
             return
         }
-        // 会话被回收了：数据库里还在就重新加载再投递；会话已删除则不凭空创建
+        // 会话被回收了：数据库里还在就重新加载再投递，让后台任务完成时能把它叫回来；
+        // 会话已删除则不凭空创建
         appScope.launch {
             if (!conversationRepo.existsConversationById(conversationId)) return@launch
             val session = sessionManager.getOrCreate(conversationId)
             session.inbox.post(key, notice)
+            dispatchInbox(conversationId)
         }
     }
 
@@ -622,9 +624,7 @@ class ChatService(
                     sendQueuedMessage(session, next.message)
                 }
 
-                // 只有通知在等时不主动开新一轮：AI 不应该自己开始输出。
-                // 通知留在收件箱，用户下一条消息会把它一起带给模型
-                InboxTurn.Notices -> null
+                InboxTurn.Notices -> sendQueuedNotices(session)
             }
         }
     }
@@ -685,6 +685,37 @@ class ChatService(
             if (cause != null) queued.reply?.completeExceptionally(cause)
             synchronized(session) {
                 if (session.submittingMessage?.id == queued.id) session.submittingMessage = null
+            }
+        }
+        session.setJob(job)
+        return job
+    }
+
+    /** 只有通知在等时开的一轮：通知存成一个 user 节点，模型的回复是它的下一个节点 */
+    private fun sendQueuedNotices(session: ConversationSession): Job {
+        val conversationId = session.id
+        session.replyMessageId.value = null
+        val job = launchGenerationJob(conversationId = conversationId) {
+            try {
+                // 通知来自已经开始过的会话；会话刚被删除时不能重新创建
+                session.initialize(
+                    load = { loadConversation(conversationId) },
+                    create = { throw NotFoundException("Conversation not found") },
+                )
+                // 加载前不知道是否在等审批；审批后执行完工具，这一轮会自己取走通知
+                if (session.state.value.isAwaitingToolApproval) return@launchGenerationJob
+                val notices = session.inbox.takeNotices()
+                if (notices.isEmpty()) return@launchGenerationJob
+                // 存成 user 节点：重新生成和分支都和普通消息一样
+                session.update { it.copy(messageNodes = it.messageNodes + notices.toNoticeNode()) }
+                session.flush()
+                runTurn(session)
+                _generationDoneFlow.emit(conversationId)
+            } catch (e: NotFoundException) {
+                Log.w(TAG, "sendQueuedNotices: conversation $conversationId not found, dropping notices")
+                session.inbox.takeNotices()
+            } catch (e: Exception) {
+                reportFailure(session, e, R.string.error_title_generation)
             }
         }
         session.setJob(job)
