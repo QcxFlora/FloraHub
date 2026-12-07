@@ -54,7 +54,8 @@ internal class AgentLoop(
             if (current != null && current.getTools().any { !it.isExecuted }) {
                 val pending = requestApprovals(current)
                 if (pending.isNotEmpty()) return finish(AgentFinishReason.AwaitingApproval(pending))
-                executeTools()
+                // 工具把活交出去了：这一轮到此为止，用户能立刻发消息，任务结束会再叫醒
+                if (executeTools()) return finish(AgentFinishReason.YieldedToUser)
                 toolsExecuted = true
             } else if (current != null && steps > 0) {
                 return finish(AgentFinishReason.Completed)
@@ -179,7 +180,8 @@ internal class AgentLoop(
     }
 
     // 按调用顺序逐个执行，每执行完一个就更新一次，中途取消时已经执行的结果不会丢
-    private suspend fun executeTools() {
+    /** 执行这一批工具；返回 true 表示其中某个工具把活交给了后台，本轮应当结束 */
+    private suspend fun executeTools(): Boolean {
         val tools = checkNotNull(message).getTools().filter { !it.isExecuted }
         for (tool in tools) {
             // 只给真正运行的工具计时；开始时先写一次，界面才能在执行中实时显示耗时
@@ -189,8 +191,13 @@ internal class AgentLoop(
             updateTool(tool.toolCallId) {
                 it.copy(output = output, finishedAt = if (runs) Clock.System.now() else it.finishedAt)
             }
+            if (isBackgroundHandOff(tool)) return true
         }
+        return false
     }
+
+    private fun isBackgroundHandOff(tool: UIMessagePart.Tool) =
+        findTool(tool.toolName)?.yieldsTurn == true
 
     private suspend fun updateTool(toolCallId: String, transform: (UIMessagePart.Tool) -> UIMessagePart.Tool) {
         val current = checkNotNull(message)

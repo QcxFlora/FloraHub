@@ -317,6 +317,8 @@ private fun createShellTool(
         )
     },
     needsApproval = { needsApproval("workspace_shell") },
+    // 命令交给后台任务后就结束这一轮：用户不用等命令跑完就能继续发消息
+    yieldsTurn = true,
     execute = {
         val params = it.jsonObject
         val command = params.string("command") ?: error("command is required")
