@@ -858,6 +858,7 @@ private fun SubAgentStrip(
     onStop: (Uuid) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    var stopTarget by remember { mutableStateOf<Conversation?>(null) }
     Surface(
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainer,
@@ -903,7 +904,7 @@ private fun SubAgentStrip(
                             modifier = Modifier.weight(1f),
                         )
                         if (child.id in runningIds) {
-                            IconButton(onClick = { onStop(child.id) }) {
+                            IconButton(onClick = { stopTarget = child }) {
                                 Icon(
                                     imageVector = HugeIcons.Cancel01,
                                     contentDescription = "停止这个子代理",
@@ -916,4 +917,26 @@ private fun SubAgentStrip(
             }
         }
     }
+    stopTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { stopTarget = null },
+            title = { Text("停止子代理？") },
+            text = {
+                Text(
+                    "「${target.title.ifBlank { "子代理对话" }}」的会话会被删除，" +
+                        "它正在跑的任务也会一起停掉，无法恢复。"
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onStop(target.id)
+                    stopTarget = null
+                }) { Text("停止并删除") }
+            },
+            dismissButton = {
+                TextButton(onClick = { stopTarget = null }) { Text("取消") }
+            },
+        )
+    }
+
 }

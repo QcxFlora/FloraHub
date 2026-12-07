@@ -379,10 +379,10 @@ class ChatVM(
         chatService.setMaxSubAgents(_conversationId, limit)
     }
 
-    /** 停掉一个正在跑的子代理 */
+    /** 停止子代理 = 销毁它的会话，连带停掉正在跑的那一轮 */
     fun stopSubAgent(subAgentId: Uuid) {
         viewModelScope.launch {
-            chatService.stopGeneration(subAgentId)
+            chatService.deleteConversation(subAgentId)
         }
     }
 
