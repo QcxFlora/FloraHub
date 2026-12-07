@@ -265,7 +265,7 @@ private fun ModelSettingsPage(settings: Settings, vm: SettingVM, contentPadding:
                             },
                         )
                     },
-                )
+                ) {}
                 formItem(
                     headlineContent = { Text("子代理模型") },
                     supportingContent = {
