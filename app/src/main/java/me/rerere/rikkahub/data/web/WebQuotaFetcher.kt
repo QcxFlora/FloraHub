@@ -137,7 +137,19 @@ object WebQuotaFetcher {
                 var node = document.evaluate($literal, document, null,
                   XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
                 if (!node) return '';
-                return ((node.innerText || node.textContent || '') + '').trim();
+                // 负号经常是 CSS 伪元素画出来的（比如 ::before 里一个 "-"），innerText 取不到，
+                // 只读文本会把 -12.34 读成 12.34，所以伪元素的内容也要拼上
+                function pseudo(n, which) {
+                  try {
+                    var c = window.getComputedStyle(n, which).content;
+                    if (!c || c === 'none' || c === 'normal' || c === 'initial') return '';
+                    return c.replace(/^["']|["']${'$'}/g, '');
+                  } catch (e) {
+                    return '';
+                  }
+                }
+                var body = ((node.innerText || node.textContent || '') + '');
+                return (pseudo(node, '::before') + body + pseudo(node, '::after')).trim();
               } catch (e) {
                 return '';
               }

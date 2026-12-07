@@ -58,5 +58,8 @@ internal suspend fun OkHttpClient.runQuotaQuery(
         }
         .build()
     val value = json.parseToJsonElement(fetchBody(request)).jsonObject.getByKey(query.resultPath)
-    ProviderQuota.Balance(value.toDoubleOrNull()?.let { "%.2f".format(it) } ?: value)
+    // 用固定 Locale 格式化，避免有的语言环境下小数点变成逗号、负号位置跑偏
+    ProviderQuota.Balance(
+        value.toDoubleOrNull()?.let { String.format(java.util.Locale.US, "%.2f", it) } ?: value
+    )
 }

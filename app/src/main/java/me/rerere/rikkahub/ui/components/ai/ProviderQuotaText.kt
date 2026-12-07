@@ -170,6 +170,9 @@ private fun QuotaLabel(
         }
     }
 
+    // 余额为负时用警示色，负号本身原样显示，不做任何过滤
+    val negative = (quota as? ProviderQuota.Balance)?.value?.trim()?.startsWith("-") == true
+
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
@@ -179,13 +182,17 @@ private fun QuotaLabel(
             imageVector = if (quota is ProviderQuota.UsageLimits) HugeIcons.DashboardSpeed02 else HugeIcons.MoneyBag02,
             contentDescription = null,
             modifier = Modifier.size(style.fontSize.toDp()),
-            tint = color.takeOrElse { LocalContentColor.current }
+            tint = if (negative) {
+                MaterialTheme.colorScheme.error
+            } else {
+                color.takeOrElse { LocalContentColor.current }
+            }
         )
         Text(
             text = text,
             style = style,
             maxLines = 1,
-            color = color
+            color = if (negative) MaterialTheme.colorScheme.error else color
         )
     }
 }
