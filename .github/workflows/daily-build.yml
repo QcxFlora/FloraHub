@@ -7,6 +7,11 @@ on:
   # 也支持手动触发
   workflow_dispatch:
 
+# 定时和手动可能撞在一起，都往同一个 nightly release 传文件
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
 jobs:
   # 检查过去 24 小时内是否有新提交，没有则跳过构建，避免重复打包
   check:
@@ -35,6 +40,7 @@ jobs:
     needs: check
     if: needs.check.outputs.should_build == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     permissions:
       contents: write   # 发布 Release 需要写权限
 
@@ -80,15 +86,26 @@ jobs:
           key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
 
       - name: Prepare build files
+        env:
+          KEY_BASE64: ${{ secrets.KEY_BASE64 }}
+          SIGNING_CONFIG: ${{ secrets.SIGNING_CONFIG }}
         run: |
-          # 解码base64编码的keystore文件
-          echo "${{ secrets.KEY_BASE64 }}" | base64 -d > app/app.key
+          set -e
+          # secret 没配时立刻失败，不要等到打包阶段才报 Keystore not found
+          [ -n "$KEY_BASE64" ] || { echo "::error::缺少 secret KEY_BASE64"; exit 1; }
+          [ -n "$SIGNING_CONFIG" ] || { echo "::error::缺少 secret SIGNING_CONFIG"; exit 1; }
 
-          # 写入签名配置到local.properties
-          echo "${{ secrets.SIGNING_CONFIG }}" > local.properties
+          printf '%s' "$KEY_BASE64" | base64 -d > app/app.key
+          [ -s app/app.key ] || { echo "::error::KEY_BASE64 解码出来是空文件"; exit 1; }
 
-          # 写入Google Services配置
-          echo '${{ secrets.GOOGLE_SERVICES_JSON }}' > app/google-services.json
+          # storeFile 相对 app 模块解析，固定写 app.key，避免 secret 里写成 app/app.key
+          {
+            echo "storeFile=app.key"
+            printf '%s\n' "$SIGNING_CONFIG" | grep -v '^storeFile=' || true
+          } > local.properties
+          grep -q '^storePassword=' local.properties || { echo "::error::SIGNING_CONFIG 缺少 storePassword"; exit 1; }
+          grep -q '^keyAlias=' local.properties || { echo "::error::SIGNING_CONFIG 缺少 keyAlias"; exit 1; }
+          grep -q '^keyPassword=' local.properties || { echo "::error::SIGNING_CONFIG 缺少 keyPassword"; exit 1; }
 
       - name: Gradle Build
         run: |
@@ -108,6 +125,7 @@ jobs:
 
             > ⚠️ 开发版本，可能不稳定，仅供测试。
           # mapping.txt 用于还原混淆后的崩溃堆栈，所有 ABI 的 APK 共用这一份
+          # 只发 arm64 的包；其他 ABI 的产物不上传，避免用户下错
           files: |
-            app/build/outputs/apk/github/release/*.apk
+            app/build/outputs/apk/github/release/*-arm64-v8a-release.apk
             app/build/outputs/mapping/githubRelease/mapping.txt
