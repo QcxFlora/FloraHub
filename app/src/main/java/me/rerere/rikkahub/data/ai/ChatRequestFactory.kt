@@ -137,6 +137,7 @@ class ChatRequestFactory(
         processingStatus: MutableStateFlow<String?>,
         takePendingParts: suspend () -> List<UIMessagePart> = { emptyList() },
         pauseAfterTools: (UIMessage) -> Boolean = { false },
+        yieldToUser: () -> Boolean = { false },
     ): Pair<AgentRequest, AgentHooks> {
         val request = AgentRequest(
             provider = usageRecorder.wrap(
@@ -170,6 +171,8 @@ class ChatRequestFactory(
             override suspend fun pendingParts() = takePendingParts()
 
             override suspend fun shouldPause(message: UIMessage) = pauseAfterTools(message)
+
+            override suspend fun shouldYieldToUser() = yieldToUser()
         }
         return request to hooks
     }

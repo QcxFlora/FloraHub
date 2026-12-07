@@ -127,6 +127,15 @@ class ConversationInbox {
         return InboxTurn.Notices.takeIf { current.notices.isNotEmpty() }
     }
 
+    /**
+     * 是否有用户在等回复。agent 在步骤边界看到它就让出当前这一轮，
+     * 让新消息立刻开始下一轮，而不是等整轮（可能几十步）跑完。
+     *
+     * 只算要回复的消息：编辑中的还没定稿，`answer = false` 的消息本来就不请求模型。
+     */
+    val hasPendingAnsweringMessage: Boolean
+        get() = state.value.messages.any { !it.isEditing && it.answer }
+
     /** 取出全部通知，按放入顺序；不受暂停影响 */
     @Synchronized
     fun takeNotices(): List<UIMessagePart.Notice> {

@@ -63,6 +63,14 @@ interface AgentHooks {
      * 这时 [message] 上的工具调用都已经有结果，调用方可以在这里改写历史（比如压缩上下文）再开始下一次运行。
      */
     suspend fun shouldPause(message: UIMessage): Boolean = false
+
+    /**
+     * 一批工具执行完、再次请求模型之前调用，返回 true 时以 [AgentFinishReason.YieldedToUser] 结束这次运行。
+     *
+     * 用户在 agent 回复过程中发来新消息时用它让出这一轮：已经执行完的工具结果都保留在消息上，
+     * 调用方结束本轮后立刻用排队的新消息开始下一轮。不需要用户手动停止，也不会取消正在执行的任务。
+     */
+    suspend fun shouldYieldToUser(): Boolean = false
 }
 
 data class StepRequest(
@@ -90,6 +98,12 @@ sealed interface AgentFinishReason {
 
     /** [AgentHooks.shouldPause] 要求停下：工具都已经执行，模型还没有回复；再运行一次即可继续 */
     data object Paused : AgentFinishReason
+
+    /**
+     * [AgentHooks.shouldYieldToUser] 让出这一轮：用户中途发来了新消息，工具都已经执行。
+     * 调用方这一轮到此为止，立刻开始处理新消息；已经执行完的工具结果保留，不算取消。
+     */
+    data object YieldedToUser : AgentFinishReason
 
     /** 达到 [AgentRequest.maxSteps]，最后一步调用的工具已经执行，但模型还没有回复 */
     data object StepLimitReached : AgentFinishReason

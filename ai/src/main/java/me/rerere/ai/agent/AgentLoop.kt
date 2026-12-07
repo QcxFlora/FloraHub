@@ -60,6 +60,9 @@ internal class AgentLoop(
                 return finish(AgentFinishReason.Completed)
             }
             if (steps == request.maxSteps) return finish(AgentFinishReason.StepLimitReached)
+            // 用户在回复过程中发了新消息：在当前这一步结束、工具都执行完之后让出，
+            // 已经执行的结果都保留，调用方立刻用它开下一轮，不必等整轮跑完
+            if (toolsExecuted && hooks.shouldYieldToUser()) return finish(AgentFinishReason.YieldedToUser)
             // 只在刚执行完工具时问：接着一条已经执行完的消息继续时不问，否则暂停之后再运行又会立刻暂停
             if (toolsExecuted && hooks.shouldPause(checkNotNull(message))) return finish(AgentFinishReason.Paused)
             generateStep()

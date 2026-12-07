@@ -369,6 +369,37 @@ class AgentLoopTest {
     }
 
     @Test
+    fun `yielding to the user after tools ends the run with executed results kept`() = runTest {
+        val yielding = object : AgentHooks by hooks {
+            override suspend fun shouldYieldToUser(): Boolean = true
+        }
+        provider.stream {
+            toolCall("call-1", "search")
+            finish()
+        }
+
+        val yielded = runToEnd(request(tools = listOf(tool("search"))), yielding).finished()
+
+        assertEquals(AgentFinishReason.YieldedToUser, yielded.reason)
+        // 让出不是取消：这一步调用的工具已经执行完，结果都在
+        assertTrue(yielded.message.tool("call-1").isExecuted)
+        // 让出后不再请求模型，新消息由调用方开下一轮
+        assertEquals(1, provider.requests.size)
+
+        provider.stream {
+            text("done")
+            finish()
+        }
+        val finished = runToEnd(
+            request(messages = listOf(UIMessage.user("hi"), yielded.message), tools = listOf(tool("search"))),
+            hooks,
+        ).finished()
+
+        assertEquals(AgentFinishReason.Completed, finished.reason)
+        assertEquals(listOf("done"), finished.message.texts())
+    }
+
+    @Test
     fun `step limit ends the run after the last request's tools are executed`() = runTest {
         provider.stream {
             toolCall("call-1", "search")

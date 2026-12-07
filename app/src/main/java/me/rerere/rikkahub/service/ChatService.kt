@@ -749,6 +749,8 @@ class ChatService(
                         messages = target.history,
                         processingStatus = session.processingStatus,
                         takePendingParts = session.inbox::takeNotices,
+                        // 用户在 agent 中途发了新消息：这一步结束后让出，不用手动停止，也不必等整轮跑完
+                        yieldToUser = { session.inbox.hasPendingAnsweringMessage },
                         pauseAfterTools = pause@{ message ->
                             if (!canCompress || compressionUseless) return@pause false
                             // 同一条回复只试一次，压缩失败后接着它写时不再重试
@@ -820,8 +822,8 @@ class ChatService(
             }
 
             val reason = checkNotNull(finishReason)
-            // 等待审批时这一轮还没结束，标题、建议和记忆整理等审批之后再做
-            if (reason !is AgentFinishReason.AwaitingApproval) {
+            // 等待审批或让出给用户时这一轮还没结束，标题、建议和记忆整理等这一轮真正结束再做
+            if (reason !is AgentFinishReason.AwaitingApproval && reason != AgentFinishReason.YieldedToUser) {
                 sessionManager.launchWithSession(conversationId) { generateTitle(conversationId) }
                 sessionManager.launchWithSession(conversationId) { generateSuggestion(conversationId) }
                 if (turn.assistant.enableMemory) memoryConsolidationScheduler.onTurnFinished(session.state.value)
@@ -1029,6 +1031,8 @@ class ChatService(
             val settings = settingsStore.settingsFlow.value
             if (!settings.enableAutoCompress || !session.isInitialized) return null
             if (!session.canStartNextTurn || session.inbox.state.value.paused) return null
+            // 有用户在等回复：先处理消息，压缩留到下一轮结束后再看，不能让排队的话等压缩
+            if (session.inbox.hasPendingAnsweringMessage) return null
             val conversation = session.state.value
             val reply = conversation.currentMessages.lastOrNull { it.role == MessageRole.ASSISTANT } ?: return null
             if (reply.id == session.autoCompressedReplyId) return null
