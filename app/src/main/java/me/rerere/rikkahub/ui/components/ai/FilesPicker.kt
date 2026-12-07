@@ -262,7 +262,15 @@ internal fun FilesPicker(
                             Switch(checked = subAgentEnabled, onCheckedChange = onToggleSubAgent)
                         },
                     ) {
-                        Text(if (subAgentEnabled) "子代理已开启" else "开启子代理", maxLines = 1)
+                        Column {
+                            Text(if (subAgentEnabled) "子代理已开启" else "开启子代理", maxLines = 1)
+                            Text(
+                                text = "新对话的默认值在 设置 → 模型与服务 → 默认模型",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                            )
+                        }
                     }
 
                     if (subAgentEnabled) {

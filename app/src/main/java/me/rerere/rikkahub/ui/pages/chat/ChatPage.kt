@@ -903,14 +903,13 @@ private fun SubAgentStrip(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
                         )
-                        if (child.id in runningIds) {
-                            IconButton(onClick = { stopTarget = child }) {
-                                Icon(
-                                    imageVector = HugeIcons.Cancel01,
-                                    contentDescription = "停止这个子代理",
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            }
+                        // 每一行都能关掉：运行中的先停再删，已结束的直接删
+                        IconButton(onClick = { stopTarget = child }) {
+                            Icon(
+                                imageVector = HugeIcons.Cancel01,
+                                contentDescription = if (child.id in runningIds) "停止并删除这个子代理" else "删除这个子代理",
+                                modifier = Modifier.size(16.dp),
+                            )
                         }
                     }
                 }
