@@ -249,7 +249,15 @@ private fun createShellTool(
                     "processes left running with `&` are killed when the command returns. "
             )
         }
-        append("Requires Rootfs to be installed and ready.")
+        append("Requires Rootfs to be installed and ready. ")
+        if (background != null) {
+            append(
+                "Commands run in the background by default so the conversation never has to wait for them: " +
+                    "you get a task id immediately. Do not poll with workspace_shell_output; you are notified " +
+                    "with the exit code and the last lines of output when the command finishes. Set " +
+                    "run_in_background to false only when the next step needs this command's output right away. "
+            )
+        }
     },
     parameters = {
         InputSchema.Obj(
@@ -292,9 +300,11 @@ private fun createShellTool(
                         put("type", "boolean")
                         put(
                             "description",
-                            "Start the command in the background and return a task id immediately instead of waiting for it. " +
-                                "You will be notified with its exit code and the last lines of its output when it finishes, so do not poll it. " +
-                                "Use workspace_shell_output to check on it earlier and workspace_shell_kill to stop it. Defaults to false."
+                            "Defaults to true: start in the background and return a task id immediately instead of waiting, " +
+                                "so the user can keep talking to you while it runs. You will be notified with its exit code " +
+                                "and the last lines of output when it finishes, so do not poll it. " +
+                                "Set false only when the very next step needs this command's output. " +
+                                "Use workspace_shell_output to check on it earlier and workspace_shell_kill to stop it."
                         )
                     })
                 }
@@ -307,7 +317,7 @@ private fun createShellTool(
         val params = it.jsonObject
         val command = params.string("command") ?: error("command is required")
         val cwd = layout.relativeToWorkspace(params.string("cwd") ?: defaultCwd.orEmpty())
-        val runInBackground = params.string("run_in_background")?.toBooleanStrictOrNull() ?: false
+        val runInBackground = params.string("run_in_background")?.toBooleanStrictOrNull() ?: (background != null)
         val output = if (runInBackground && background != null) {
             background.manager.start(background.conversationId, workspaceId, command, cwd).toJson()
         } else {
