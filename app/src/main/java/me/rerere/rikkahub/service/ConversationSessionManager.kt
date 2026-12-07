@@ -97,6 +97,9 @@ class ConversationSessionManager(
     fun getProcessingStatusFlow(conversationId: Uuid): StateFlow<String?> =
         getOrCreate(conversationId).processingStatus
 
+    fun getModelStreamingFlow(conversationId: Uuid): StateFlow<Boolean> =
+        getOrCreate(conversationId).modelStreaming
+
     fun getReplyMessageIdFlow(conversationId: Uuid): StateFlow<Uuid?> =
         getOrCreate(conversationId).replyMessageId
 

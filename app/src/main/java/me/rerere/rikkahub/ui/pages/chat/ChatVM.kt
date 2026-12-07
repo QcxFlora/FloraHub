@@ -115,9 +115,17 @@ class ChatVM(
         chatService
             .getProcessingStatusFlow(_conversationId)
 
+    val modelStreaming: StateFlow<Boolean> =
+        chatService.getModelStreamingFlow(_conversationId)
+
     val conversationJobs = chatService
         .getConversationJobs()
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    /** 有任务在跑的会话：列表里和正在生成的会话一样显示绿点 */
+    val runningTaskConversations: StateFlow<Set<Uuid>> = chatService
+        .getRunningTaskConversations()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
 
     @OptIn(FlowPreview::class)
     private fun launchDraftSync() = viewModelScope.launch {

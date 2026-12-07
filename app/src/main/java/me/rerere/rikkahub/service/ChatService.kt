@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -366,6 +367,17 @@ class ChatService(
 
     fun getProcessingStatusFlow(conversationId: Uuid): StateFlow<String?> =
         sessionManager.getProcessingStatusFlow(conversationId)
+
+    fun getModelStreamingFlow(conversationId: Uuid): StateFlow<Boolean> =
+        sessionManager.getModelStreamingFlow(conversationId)
+
+    /** 有任务还在跑的会话，会话列表据此显示运行中的绿点 */
+    fun getRunningTaskConversations(): Flow<Set<Uuid>> =
+        backgroundShellManager.tasks.map { tasks ->
+            tasks.values
+                .filter { it.status == BackgroundShellStatus.RUNNING }
+                .mapTo(HashSet()) { it.conversationId }
+        }
 
     fun getReplyMessageIdFlow(conversationId: Uuid): StateFlow<Uuid?> =
         sessionManager.getReplyMessageIdFlow(conversationId)
@@ -906,6 +918,14 @@ class ChatService(
                                 }
                             }
 
+                            is AgentEvent.StepStarted -> {
+                                session.modelStreaming.value = true
+                            }
+
+                            is AgentEvent.StepFinished -> {
+                                session.modelStreaming.value = false
+                            }
+
                             is AgentEvent.Retrying -> {
                                 logRetry(event.attempt)
                                 session.processingStatus.value = retryStatus(event.attempt)
@@ -927,6 +947,8 @@ class ChatService(
             } finally {
                 withContext(NonCancellable) {
                     session.processingStatus.value = null
+                    // 取消或异常时不会有 StepFinished，这里兜底把流式状态清掉
+                    session.modelStreaming.value = false
                     // 可能被取消了，或者意外结束，兜底保存
                     val finished = session.finishGeneration()
                     // 生成结束：取消 Live Update 通知，后台时发送完成通知

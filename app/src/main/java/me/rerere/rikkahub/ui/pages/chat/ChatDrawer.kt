@@ -140,6 +140,7 @@ fun ChatDrawerContent(
     val conversationJobs by vm.conversationJobs.collectAsStateWithLifecycle(
         initialValue = emptyMap(),
     )
+    val runningTaskConversations by vm.runningTaskConversations.collectAsStateWithLifecycle()
 
     // 昵称编辑状态
     val nicknameEditState = useEditState<String> { newNickname ->
@@ -311,7 +312,7 @@ fun ChatDrawerContent(
             ConversationList(
                 current = current,
                 conversations = conversations,
-                conversationJobs = conversationJobs.keys,
+                conversationJobs = conversationJobs.keys + runningTaskConversations,
                 listState = conversationListState,
                 header = if (scrollableHeader) drawerHeader else null,
                 modifier = Modifier

@@ -183,8 +183,8 @@ private fun TaskList(
                     },
                     headlineContent = {
                         Text(
-                            text = task.command.replace("\n", " ").trim(),
-                            fontFamily = FontFamily.Monospace,
+                            text = task.title.ifBlank { task.command.replace("\n", " ").trim() },
+                            fontFamily = if (task.title.isBlank()) FontFamily.Monospace else FontFamily.Default,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )

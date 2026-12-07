@@ -323,7 +323,13 @@ private fun createShellTool(
         val cwd = layout.relativeToWorkspace(params.string("cwd") ?: defaultCwd.orEmpty())
         val runInBackground = params.string("run_in_background")?.toBooleanStrictOrNull() ?: (background != null)
         val output = if (runInBackground && background != null) {
-            background.manager.start(background.conversationId, workspaceId, command, cwd).toJson()
+            background.manager.start(
+                background.conversationId,
+                workspaceId,
+                command,
+                cwd,
+                title = params.string("description").orEmpty(),
+            ).toJson()
         } else {
             val timeoutMillis = params.string("timeout")?.toLongOrNull()
                 ?.coerceIn(1L, SHELL_TIMEOUT_MAX_SECONDS)
@@ -438,6 +444,7 @@ private fun createShellKillTool(background: BackgroundShell) = Tool(
 private fun BackgroundShellTask.toJson(extra: JsonObjectBuilder.() -> Unit = {}) = buildJsonObject {
     put("taskId", id)
     put("status", status.name.lowercase())
+    title.takeIf { it.isNotBlank() }?.let { put("title", it) }
     exitCode?.let { put("exitCode", it) }
     put("logPath", logPath)
     extra()

@@ -125,6 +125,9 @@ import kotlin.uuid.Uuid
 fun ChatInput(
     state: ChatInputState,
     loading: Boolean,
+    // 模型是否正在流式输出。工具执行期间 loading 仍为 true，但这里为 false：
+    // 停止键只在真正输出时出现，执行工具时让用户能继续发消息
+    streaming: Boolean = loading,
     settings: Settings,
     // 会话视角下的助手和模型：会话开始后以会话上固定的配置为准
     assistant: Assistant,
@@ -171,13 +174,13 @@ fun ChatInput(
     fun sendMessage() {
         focusManager.clearFocus(force = true)
         keyboardController?.hide()
-        if (loading && state.isEmpty()) onCancelClick() else onSendClick()
+        if (streaming && state.isEmpty()) onCancelClick() else onSendClick()
     }
 
     fun sendMessageWithoutAnswer() {
         focusManager.clearFocus(force = true)
         keyboardController?.hide()
-        if (loading && state.isEmpty()) onCancelClick() else onLongSendClick()
+        if (streaming && state.isEmpty()) onCancelClick() else onLongSendClick()
     }
 
     val asr = LocalASRState.current
@@ -387,6 +390,7 @@ fun ChatInput(
                         ) {
                             SendButton(
                                 loading = loading,
+                                streaming = streaming,
                                 empty = state.isEmpty(),
                                 onClick = { sendMessage() },
                                 onLongClick = { sendMessageWithoutAnswer() },
@@ -408,12 +412,13 @@ fun ChatInput(
 @Composable
 private fun SendButton(
     loading: Boolean,
+    streaming: Boolean,
     empty: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val showStop = loading && empty
+    val showStop = streaming && empty
     val containerColor = when {
         showStop -> MaterialTheme.colorScheme.errorContainer
         empty -> MaterialTheme.colorScheme.surfaceContainerHigh

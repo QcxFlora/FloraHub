@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,6 +17,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
@@ -41,12 +44,18 @@ fun QuotaWebMarkDialog(
 ) {
     val context = LocalContext.current
     val currentOnMarked by rememberUpdatedState(onMarked)
+    var loadError by remember { mutableStateOf<String?>(null) }
     val webView = remember {
         WebView(context).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.useWideViewPort = true
             settings.loadWithOverviewMode = true
+            // 默认 UA 带 "; wv"，不少站点会直接返回空白页；伪装成普通 Chrome
+            settings.userAgentString = settings.userAgentString
+                ?.replace("; wv", "")
+                ?.replace(Regex("Version/\\d+\\.\\d+ "), "")
+            settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             addJavascriptInterface(
                 object {
                     @JavascriptInterface
@@ -60,6 +69,27 @@ fun QuotaWebMarkDialog(
                 override fun onPageFinished(view: WebView, pageUrl: String) {
                     // 每次加载都重新注入，站内跳转后长按同样能标记
                     view.evaluateJavascript(MARK_SCRIPT, null)
+                }
+
+                override fun onReceivedError(
+                    view: WebView,
+                    request: android.webkit.WebResourceRequest,
+                    error: android.webkit.WebResourceError,
+                ) {
+                    // 主文档加载失败就一直是白的，把原因显示出来而不是让用户猜
+                    if (request.isForMainFrame) {
+                        loadError = "${error.description}（${error.errorCode}）"
+                    }
+                }
+
+                override fun onReceivedHttpError(
+                    view: WebView,
+                    request: android.webkit.WebResourceRequest,
+                    errorResponse: android.webkit.WebResourceResponse,
+                ) {
+                    if (request.isForMainFrame) {
+                        loadError = "网页返回 HTTP ${errorResponse.statusCode}"
+                    }
                 }
             }
         }
@@ -90,7 +120,19 @@ fun QuotaWebMarkDialog(
                     )
                     TextButton(onClick = onDismiss) { Text("取消") }
                 }
-                AndroidView(factory = { webView }, modifier = Modifier.weight(1f))
+                Box(modifier = Modifier.weight(1f)) {
+                    AndroidView(factory = { webView }, modifier = Modifier.fillMaxSize())
+                    loadError?.let { message ->
+                        Text(
+                            text = "网页加载失败：$message",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .padding(24.dp),
+                        )
+                    }
+                }
             }
         }
     }

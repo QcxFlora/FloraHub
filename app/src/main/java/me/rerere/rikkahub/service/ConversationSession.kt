@@ -235,6 +235,9 @@ class ConversationSession(
     val generationJob: StateFlow<Job?> = _generationJob.asStateFlow()
     val isGenerating: Boolean get() = _generationJob.value?.isActive == true
 
+    // 模型是否正在流式输出。工具执行期间为 false：界面据此显示发送键而不是停止键
+    val modelStreaming = MutableStateFlow(false)
+
     // 任务槽里的任务在做什么；槽空着时是 null。界面靠它区分生成回复和压缩上下文
     private val _activity = MutableStateFlow<SessionActivity?>(null)
     val activity: StateFlow<SessionActivity?> = _activity.asStateFlow()

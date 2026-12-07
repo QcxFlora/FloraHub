@@ -57,6 +57,8 @@ data class BackgroundShellTask(
     val conversationId: Uuid,
     val workspaceId: String,
     val command: String,
+    /** 模型给这个任务起的短名，显示在任务列表；为空时回退到命令本身 */
+    val title: String = "",
     /** 日志在执行环境内的路径 */
     val logPath: String,
     val startedAt: Long,
@@ -141,6 +143,7 @@ class BackgroundShellManager(
         workspaceId: String,
         command: String,
         cwd: String,
+        title: String = "",
     ): BackgroundShellTask {
         val running = tasksOf(conversationId).count { it.status == BackgroundShellStatus.RUNNING }
         require(running < MAX_RUNNING_PER_CONVERSATION) {
@@ -153,6 +156,7 @@ class BackgroundShellManager(
             conversationId = conversationId,
             workspaceId = workspaceId,
             command = command,
+            title = title.trim(),
             logPath = backgroundCommand.logPath,
             startedAt = System.currentTimeMillis(),
         )

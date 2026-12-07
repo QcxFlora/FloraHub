@@ -82,6 +82,12 @@ sealed interface AgentEvent {
     /** 本轮助手消息的最新内容，整次运行 id 不变 */
     data class MessageUpdated(val message: UIMessage) : AgentEvent
 
+    /** 开始请求模型：接下来会有流式内容。界面据此区分"正在输出"和"正在执行工具" */
+    data object StepStarted : AgentEvent
+
+    /** 这一步的模型输出结束，接下来只会执行工具或收尾，不会再有流式内容 */
+    data object StepFinished : AgentEvent
+
     /** 请求失败，即将重试；之后再收到 [MessageUpdated] 说明重试的请求已经返回内容 */
     data class Retrying(val attempt: RetryAttempt) : AgentEvent
 

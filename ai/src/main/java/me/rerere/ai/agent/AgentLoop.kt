@@ -99,11 +99,14 @@ internal class AgentLoop(
             parts = emptyList(),
             modelId = params.model.id,
         )
+        events.emit(AgentEvent.StepStarted)
         val generated = if (request.stream) {
             stream(step.messages, params, base)
         } else {
             generate(step.messages, params, base)
         }
+        // 这一步的输出到此为止，后面的工具执行不会再产生流式内容
+        events.emit(AgentEvent.StepFinished)
         update(hooks.finishStep(generated, newPartsFrom = base.parts.size).copy(finishedAt = now()))
     }
 
