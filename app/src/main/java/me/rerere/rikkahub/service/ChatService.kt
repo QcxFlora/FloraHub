@@ -50,6 +50,8 @@ import me.rerere.rikkahub.data.ai.TranslationHandler
 import me.rerere.rikkahub.data.ai.mcp.McpManager
 import me.rerere.rikkahub.data.ai.prompts.buildCompressPrompt
 import me.rerere.rikkahub.data.ai.tools.InvalidMcpServerNamesException
+import me.rerere.rikkahub.data.ai.tools.SubAgentHost
+import me.rerere.rikkahub.data.ai.tools.SubAgentSummary
 import me.rerere.rikkahub.data.ai.tools.shouldUseExternalWebSearch
 import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.datastore.getCurrentAssistant
@@ -59,6 +61,7 @@ import me.rerere.rikkahub.data.files.ChatDraftStore
 import me.rerere.rikkahub.data.files.FilesManager
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.Conversation
+import me.rerere.rikkahub.data.model.ConversationConfig
 import me.rerere.rikkahub.data.model.bindConfig
 import me.rerere.rikkahub.data.model.cancelInterruptedTools
 import me.rerere.rikkahub.data.model.deleteMessage
@@ -236,7 +239,97 @@ class ChatService(
         }
     }
 
+    /**
+     * 主会话拉起子代理的入口。子代理会话不会拿到这个实现，
+     * 所以子代理里没有 spawn_subagent 工具，不能再往下套一层。
+     */
+    private inner class SubAgentHostImpl(private val parentId: Uuid) : SubAgentHost {
+        override suspend fun spawn(task: String, title: String): SubAgentSummary {
+            // 父会话这一轮正在跑，直接读内存状态，不走会拿锁的 withLoadedSession
+            val parent = sessionManager.get(parentId)?.state?.value
+                ?: conversationRepo.getConversationById(parentId)
+                ?: error("Parent conversation $parentId not found")
+            val settings = settingsStore.awaitLoaded()
+            val assistant = settings.getStoredAssistantOf(parent)
+            // 子代理模型：助手单独指定 > 设置里的默认子代理模型 > 快速模型
+            val modelId = assistant.subAgentModelId
+                ?: settings.subAgentModelId
+                ?: settings.fastModelId
+            val childId = Uuid.random()
+            val childTitle = title.trim().ifBlank { "子代理 ${childId.toString().take(4)}" }
+            val child = Conversation.ofId(
+                id = childId,
+                assistantId = parent.assistantId,
+                newConversation = true,
+            ).copy(
+                title = childTitle,
+                parentConversationId = parentId,
+                config = ConversationConfig(
+                    chatModelId = modelId,
+                    reasoningLevel = assistant.reasoningLevel,
+                    enableWebSearch = assistant.enableWebSearch,
+                    mcpServers = assistant.mcpServers,
+                    workspaceId = assistant.workspaceId,
+                    enabledSkills = assistant.enabledSkills,
+                ),
+            )
+            conversationRepo.insertConversation(child)
+            // 立刻开始执行，不等它结束；结束后由 onSessionGenerationFinished 通知主会话
+            this@ChatService.sendMessage(childId, listOf(UIMessagePart.Text(task)))
+            return SubAgentSummary(id = childId, title = childTitle, running = true, lastReply = null)
+        }
+
+        override suspend fun list(): List<SubAgentSummary> =
+            conversationRepo.getSubAgents(parentId).map { it.toSubAgentSummary() }
+
+        override suspend fun read(id: Uuid): SubAgentSummary? {
+            val child = conversationRepo.getConversationById(id) ?: return null
+            if (child.parentConversationId != parentId) return null
+            return child.toSubAgentSummary()
+        }
+
+        override fun sendMessage(id: Uuid, message: String) {
+            appScope.launch {
+                val child = conversationRepo.getConversationById(id) ?: return@launch
+                check(child.parentConversationId == parentId) {
+                    "Conversation $id is not a sub-agent of $parentId"
+                }
+                this@ChatService.sendMessage(id, listOf(UIMessagePart.Text(message)))
+            }
+        }
+
+        private fun Conversation.toSubAgentSummary(): SubAgentSummary = SubAgentSummary(
+            id = id,
+            title = title,
+            running = sessionManager.get(id)?.isGenerating == true,
+            lastReply = currentMessages.lastOrNull { it.role == MessageRole.ASSISTANT }?.toText(),
+        )
+    }
+
     private fun onSessionGenerationFinished(session: ConversationSession, cause: Throwable?) {
+        // 子代理这一轮结束：把最终回复作为通知交回主会话。
+        // 主会话空闲时通知会立刻开一轮，模型据此向用户汇报；正在生成时在下一步取走。
+        session.state.value.parentConversationId?.let { parentId ->
+            val child = session.state.value
+            appScope.launch {
+                val reply = child.currentMessages.lastOrNull { it.role == MessageRole.ASSISTANT }?.toText()
+                postNotice(
+                    conversationId = parentId,
+                    key = "subagent-${child.id}",
+                    notice = UIMessagePart.Notice(
+                        title = "子代理「${child.title.ifBlank { child.id.toString() }}」已结束",
+                        text = buildString {
+                            appendLine("<subagent_notice>")
+                            appendLine("Sub-agent `${child.id}` (${child.title}) has finished.")
+                            appendLine("Its final reply:")
+                            appendLine(reply?.takeIf { it.isNotBlank() } ?: "(no reply)")
+                            appendLine("Use read_subagent with conversationId ${child.id} for the full text.")
+                            append("</subagent_notice>")
+                        },
+                    ),
+                )
+            }
+        }
         // 取消只来自停止（已自行暂停）或删除，这里再暂停会盖掉停止后用户发送时恢复的队列
         if (cause != null && cause !is CancellationException) session.inbox.pause()
         if (session.state.value.isAwaitingToolApproval) {
@@ -389,6 +482,10 @@ class ChatService(
     }
 
     // ---- 发送消息 ----
+
+    /** 主会话下的子代理，聊天页折叠面板用 */
+    fun getSubAgentsFlow(conversationId: Uuid): Flow<List<Conversation>> =
+        conversationRepo.getSubAgentsFlow(conversationId)
 
     fun getInboxFlow(conversationId: Uuid): StateFlow<InboxState> =
         sessionManager.getInboxFlow(conversationId)
@@ -727,7 +824,16 @@ class ChatService(
             // 中途压缩把检查点插在回复之后；重新生成较早的消息时后面还有别的节点，不压缩
             val canCompress = regenerateNodeId == null || conversation.messageNodes.lastOrNull()?.id == regenerateNodeId
 
-            val turn = requestFactory.createContext(settings, conversation)
+            // 主会话开启子代理时把入口交给工具；子代理会话不注入，避免无限套娃
+            val subAgentHost = if (
+                conversation.parentConversationId == null &&
+                settings.getAssistantOf(conversation).enableSubAgent
+            ) {
+                SubAgentHostImpl(conversationId)
+            } else {
+                null
+            }
+            val turn = requestFactory.createContext(settings, conversation, subAgentHost)
             senderName = if (turn.assistant.useAssistantAvatar) {
                 turn.assistant.name.ifEmpty { context.getString(R.string.assistant_page_default_assistant) }
             } else {

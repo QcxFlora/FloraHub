@@ -34,4 +34,6 @@ data class ConversationEntity(
     val folderId: String = "",
     @ColumnInfo("config", defaultValue = "")
     val config: String = "",
+    @ColumnInfo("parent_conversation_id", defaultValue = "")
+    val parentConversationId: String = "",
 )

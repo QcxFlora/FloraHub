@@ -104,6 +104,14 @@ internal val SETTINGS_FIELDS: List<SettingsField<*, *>> = with(SettingsStore) {
         reasoningLevel(MEMORY_MODEL_REASONING_LEVEL, Settings::memoryModelReasoningLevel) {
             copy(memoryModelReasoningLevel = it)
         },
+        SettingsField(
+            SUB_AGENT_MODEL,
+            Settings::subAgentModelId,
+            { copy(subAgentModelId = it) },
+            // 没设置时不存这个 key
+            encode = { it?.toString() },
+            decode = { Uuid.parse(it) },
+        ),,
         uuid(TRANSLATE_MODEL, Settings::translateModeId) { copy(translateModeId = it) },
         plain(ENABLE_SUGGESTION, Settings::enableSuggestion) { copy(enableSuggestion = it) },
         uuid(IMAGE_GENERATION_MODEL, Settings::imageGenerationModelId) { copy(imageGenerationModelId = it) },

@@ -36,6 +36,8 @@ data class Conversation(
     val workspaceCwd: String? = null,
     // 所属文件夹（助手内分组），null 表示未归入任何文件夹
     val folderId: Uuid? = null,
+    // 子代理会话：指向拉起它的主会话，null 表示普通会话。子代理不能再拉起子代理
+    val parentConversationId: Uuid? = null,
     @Transient
     val newConversation: Boolean = false
 ) {

@@ -4,7 +4,10 @@ import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
@@ -369,6 +372,13 @@ private fun ChatPageContent(
                         tasks = backgroundTasks,
                         onStop = vm::stopBackgroundTask,
                         onDismiss = { showBackgroundTasks = false },
+                    )
+                }
+                val subAgents by vm.subAgents.collectAsStateWithLifecycle()
+                if (subAgents.isNotEmpty()) {
+                    SubAgentStrip(
+                        subAgents = subAgents,
+                        onOpen = { navigateToChatPage(navController, chatId = it) },
                     )
                 }
                 ChatInput(
@@ -813,6 +823,61 @@ private fun ChatPageMenu(
                     destructive = true,
                     onClick = onDelete,
                 )
+            }
+        }
+    }
+}
+
+
+/** 主对话下面折叠显示的子代理，点一条进入它的对话 */
+@Composable
+private fun SubAgentStrip(subAgents: List<Conversation>, onOpen: (Uuid) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+    ) {
+        Column {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { expanded = !expanded }
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "子代理 ${subAgents.size}",
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = if (expanded) "收起" else "展开",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (expanded) {
+                subAgents.forEach { child ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpen(child.id) }
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("└", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = child.title.ifBlank { "子代理对话" },
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
         }
     }

@@ -150,6 +150,11 @@ private fun ModelSettingsPage(settings: Settings, vm: SettingVM, contentPadding:
         providers = settings.providers,
         type = ModelType.CHAT,
     )
+    val subAgentModel = rememberModelListState(
+        modelId = settings.subAgentModelId,
+        providers = settings.providers,
+        type = ModelType.CHAT,
+    )
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -243,6 +248,25 @@ private fun ModelSettingsPage(settings: Settings, vm: SettingVM, contentPadding:
             }
         }
         item {
+            val containerColor = MaterialTheme.colorScheme.primaryContainer
+            val contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+            CardGroup {
+                formItem(
+                    headlineContent = { Text("子代理模型") },
+                    supportingContent = {
+                        Text("主助手拉起子代理时默认使用的模型；助手设置里可以单独指定。没设置时跟随快速模型。")
+                    },
+                ) {
+                    ModelField(
+                        model = subAgentModel.currentModel,
+                        onClick = { subAgentModel.open() },
+                        placeholder = "跟随快速模型",
+                        onClear = { vm.updateSettings { latest -> latest.copy(subAgentModelId = null) } },
+                    )
+                }
+            }
+        }
+        item {
             val containerColor = MaterialTheme.colorScheme.secondaryContainer
             val contentColor = MaterialTheme.colorScheme.onSecondaryContainer
             CardGroup {
@@ -280,6 +304,9 @@ private fun ModelSettingsPage(settings: Settings, vm: SettingVM, contentPadding:
     }
     ModelListSheet(state = ocrModel) {
         vm.updateSettings { latest -> latest.copy(ocrModelId = it.id) }
+    }
+    ModelListSheet(state = subAgentModel) {
+        vm.updateSettings { latest -> latest.copy(subAgentModelId = it.id) }
     }
 }
 

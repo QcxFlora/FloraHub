@@ -121,6 +121,15 @@ internal fun AssistantBasicContent(
         state = modelListState,
         onSelect = { onUpdate(assistant.copy(chatModelId = it.id)) },
     )
+    val subAgentModelState = rememberModelListState(
+        modelId = assistant.subAgentModelId,
+        providers = providers,
+        type = ModelType.CHAT,
+    )
+    ModelListSheet(
+        state = subAgentModelState,
+        onSelect = { onUpdate(assistant.copy(subAgentModelId = it.id)) },
+    )
 
     Column(
         modifier = Modifier
@@ -251,6 +260,33 @@ internal fun AssistantBasicContent(
                 supportingContent = { Text(stringResource(R.string.assistant_page_stream_output_desc)) },
                 headlineContent = { Text(stringResource(R.string.assistant_page_stream_output)) },
             )
+            switchItem(
+                checked = assistant.enableSubAgent,
+                onCheckedChange = { onUpdate(assistant.copy(enableSubAgent = it)) },
+                supportingContent = {
+                    Text("允许这个助手拉起子代理，把任务分出去并行执行。子代理不能再拉起子代理。")
+                },
+                headlineContent = { Text("子代理") },
+            )
+            if (assistant.enableSubAgent) {
+                formItem(
+                    headlineContent = { Text("子代理模型") },
+                    supportingContent = {
+                        Text(
+                            if (assistant.subAgentModelId == null) {
+                                "未单独指定时使用「设置 → 默认模型」里的子代理模型"
+                            } else {
+                                "只用于这个助手的子代理会话"
+                            }
+                        )
+                    },
+                ) {
+                    ModelField(
+                        model = subAgentModelState.currentModel,
+                        onClick = { subAgentModelState.open() },
+                    )
+                }
+            }
         }
 
         CardGroup {

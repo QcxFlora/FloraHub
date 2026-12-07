@@ -31,6 +31,8 @@ data class Assistant(
     val useGlobalMemory: Boolean = false, // 使用全局共享记忆而非助手隔离记忆
     val autoConsolidateMemory: Boolean = true, // 对话停下来后在后台自动整理记忆; 关闭后只能手动整理
     val enableRecentChatsReference: Boolean = false,
+    val enableSubAgent: Boolean = false, // 允许这个助手拉起子代理
+    val subAgentModelId: Uuid? = null, // 子代理模型，null 用设置里的默认子代理模型
     val messageTemplate: String = "{{ message }}",
     val presetMessages: List<UIMessage> = emptyList(),
     val quickMessageIds: Set<Uuid> = emptySet(),
