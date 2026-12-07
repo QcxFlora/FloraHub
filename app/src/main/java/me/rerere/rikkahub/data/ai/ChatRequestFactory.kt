@@ -255,6 +255,12 @@ class ChatRequestFactory(
                 if (assistant.enableMemory) {
                     appendLine()
                     append(buildMemoryPrompt(turn.memories))
+                    appendLine()
+                    appendLine(
+                        "Only the current turn is sent with each request. Earlier conversation is not part of " +
+                            "the context; it lives in the memory library above. Read it with memory_read when you " +
+                            "need details, and write durable facts, decisions and open tasks with memory_write."
+                    )
                 }
                 // 工具prompt
                 turn.tools.forEach { tool ->
@@ -265,7 +271,11 @@ class ChatRequestFactory(
             if (system.isNotBlank()) {
                 add(UIMessage.system(prompt = system).copy(isSynthetic = true))
             }
-            addAll(messages.limitContext(assistant.contextMessageLimit).withContinuationHint())
+            // 开了外置记忆的助手不再携带历史上下文：只有本轮消息进请求，更早的内容在记忆库里按需检索
+            addAll(
+                if (assistant.enableMemory) messages.currentTurnOnly().withContinuationHint()
+                else messages.limitContext(assistant.contextMessageLimit).withContinuationHint()
+            )
         }.transforms(
             transformers = inputTransformers,
             context = context,
@@ -307,6 +317,15 @@ private const val CONTINUATION_HINT =
  *
  * 按"后面不是用户消息"而不是"在末尾"判断：这一轮之后的请求里检查点仍然带着这段话，前缀不变，不影响提示词缓存。
  */
+/**
+ * 只保留本轮：最后一条用户消息及其之后的助手/工具往返。
+ * 更早的对话不再重发给模型，由外置记忆库按需检索。
+ */
+internal fun List<UIMessage>.currentTurnOnly(): List<UIMessage> {
+    val start = indexOfLast { it.role == MessageRole.USER }
+    return if (start > 0) drop(start) else this
+}
+
 internal fun List<UIMessage>.withContinuationHint(): List<UIMessage> {
     val index = indexOfLast { it.isContextCheckpoint }
     if (index < 0 || getOrNull(index + 1)?.role == MessageRole.USER) return this

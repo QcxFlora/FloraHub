@@ -311,6 +311,8 @@ class ChatService(
         // 主会话空闲时通知会立刻开一轮，模型据此向用户汇报；正在生成时在下一步取走。
         session.state.value.parentConversationId?.let { parentId ->
             val child = session.state.value
+            // 父会话已经回收（用户很久没看）就不通知了，getOrCreate 会凭空建一个空会话
+            if (sessionManager.get(parentId) == null) return@let
             appScope.launch {
                 val reply = child.currentMessages.lastOrNull { it.role == MessageRole.ASSISTANT }?.toText()
                 postNotice(
@@ -928,8 +930,12 @@ class ChatService(
             }
 
             val reason = checkNotNull(finishReason)
-            // 等待审批或让出给用户时这一轮还没结束，标题、建议和记忆整理等这一轮真正结束再做
-            if (reason !is AgentFinishReason.AwaitingApproval && reason != AgentFinishReason.YieldedToUser) {
+            // 等待审批或让出给用户时这一轮还没结束，标题、建议和记忆整理等这一轮真正结束再做。
+            // 子代理的标题由主助手分配任务时给定，也不生成建议
+            if (reason !is AgentFinishReason.AwaitingApproval &&
+                reason != AgentFinishReason.YieldedToUser &&
+                conversation.parentConversationId == null
+            ) {
                 sessionManager.launchWithSession(conversationId) { generateTitle(conversationId) }
                 sessionManager.launchWithSession(conversationId) { generateSuggestion(conversationId) }
                 if (turn.assistant.enableMemory) memoryConsolidationScheduler.onTurnFinished(session.state.value)
