@@ -112,6 +112,9 @@ internal val SETTINGS_FIELDS: List<SettingsField<*, *>> = with(SettingsStore) {
             encode = { it?.toString() },
             decode = { Uuid.parse(it) },
         ),
+        plain(DEFAULT_SUB_AGENT_ENABLED, Settings::defaultEnableSubAgent) {
+            copy(defaultEnableSubAgent = it)
+        },
         uuid(TRANSLATE_MODEL, Settings::translateModeId) { copy(translateModeId = it) },
         plain(ENABLE_SUGGESTION, Settings::enableSuggestion) { copy(enableSuggestion = it) },
         uuid(IMAGE_GENERATION_MODEL, Settings::imageGenerationModelId) { copy(imageGenerationModelId = it) },

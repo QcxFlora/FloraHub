@@ -599,6 +599,8 @@ private fun ChatFilesPickerSheet(
             onUpdateSearchService = { index ->
                 vm.updateSettings { it.copy(searchServiceSelected = index) }
             },
+            subAgentEnabled = conversation.subAgentEnabled ?: setting.defaultEnableSubAgent,
+            onToggleSubAgent = vm::setSubAgentEnabled,
             showCompressDialog = showCompressDialog,
             onShowCompressDialogChange = { showCompressDialog = it },
             onDismiss = { dismissAll() },

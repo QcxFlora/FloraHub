@@ -65,11 +65,6 @@ import me.rerere.rikkahub.utils.openUsageAccessSettings
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 import org.koin.core.parameter.parametersOf
-import androidx.compose.material3.Switch
-import me.rerere.ai.provider.ModelType
-import me.rerere.rikkahub.ui.components.ai.ModelField
-import me.rerere.rikkahub.ui.components.ai.ModelListSheet
-import me.rerere.rikkahub.ui.components.ai.rememberModelListState
 
 @Composable
 fun AssistantLocalToolPage(id: String) {
@@ -115,16 +110,6 @@ private fun AssistantLocalToolContent(
     val toaster = LocalToaster.current
     val navController = LocalNavController.current
     val settingsStore: SettingsStore = koinInject()
-    val providers = settingsStore.settingsFlow.collectAsStateWithLifecycle().value.providers
-    val subAgentModelState = rememberModelListState(
-        modelId = assistant.subAgentModelId,
-        providers = providers,
-        type = ModelType.CHAT,
-    )
-    ModelListSheet(
-        state = subAgentModelState,
-        onSelect = { onUpdate(assistant.copy(subAgentModelId = it.id)) },
-    )
     val phoneUseManager: PhoneUseManager = koinInject()
     val phoneUseServiceOn = phoneUseManager.controller.collectAsStateWithLifecycle().value != null
     // 系统设置里勾选着但服务没连上：被系统停掉了，要关掉重开。从系统设置回来时重新读
@@ -246,42 +231,6 @@ private fun AssistantLocalToolContent(
             .padding(bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 子代理属于"能力"而不是"本地工具"，但开关和模型放一起最顺手
-        CardGroup {
-            item(
-                headlineContent = { Text("子代理") },
-                supportingContent = {
-                    Text("允许这个助手拉起子代理，把任务分出去并行执行。子代理不能再拉起子代理。")
-                },
-                trailingContent = {
-                    Switch(
-                        checked = assistant.enableSubAgent,
-                        onCheckedChange = { onUpdate(assistant.copy(enableSubAgent = it)) },
-                    )
-                },
-            )
-            if (assistant.enableSubAgent) {
-                item(
-                    headlineContent = { Text("子代理模型") },
-                    supportingContent = {
-                        Text(
-                            if (assistant.subAgentModelId == null) {
-                                "未单独指定时使用「设置 → 默认模型」里的子代理模型"
-                            } else {
-                                "只用于这个助手的子代理会话"
-                            }
-                        )
-                    },
-                    trailingContent = {
-                        ModelField(
-                            model = subAgentModelState.currentModel,
-                            onClick = { subAgentModelState.open() },
-                        )
-                    },
-                )
-            }
-        }
-
         CardGroup {
             toolItem(
                 option = LocalToolOption.JavascriptEngine,

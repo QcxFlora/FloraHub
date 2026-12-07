@@ -32,6 +32,7 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -113,6 +114,9 @@ internal fun FilesPicker(
     onUpdateWorkspaceCwd: (String?) -> Unit,
     onUpdateSearchMode: (SearchMode) -> Unit,
     onUpdateSearchService: (Int) -> Unit,
+    // 会话级子代理开关
+    subAgentEnabled: Boolean,
+    onToggleSubAgent: (Boolean) -> Unit,
     showCompressDialog: Boolean,
     onShowCompressDialogChange: (Boolean) -> Unit,
     onDismiss: () -> Unit,
@@ -220,7 +224,7 @@ internal fun FilesPicker(
                 val showMcp = settings.mcpServers.isNotEmpty()
                 // 限制了上下文消息数就是滚动上下文，旧消息会自动移出，不需要压缩
                 val showCompress = assistant.contextMessageLimit <= 0
-                val itemCount = 2 + listOf(showWorkspace, showWorkspace && showCwd, showMcp, showCompress).count { it }
+                val itemCount = 3 + listOf(showWorkspace, showWorkspace && showCwd, showMcp, showCompress).count { it }
                 var itemIndex = 0
                 Column(
                     verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
@@ -232,6 +236,17 @@ internal fun FilesPicker(
                         shapes = ListItemDefaults.segmentedShapes(index = itemIndex++, count = itemCount),
                         onClick = { page = FilesPickerPage.SEARCH },
                     )
+
+                    // 会话级开关：开了这个对话才能拉起子代理
+                    SegmentedListItem(
+                        onClick = { onToggleSubAgent(!subAgentEnabled) },
+                        shapes = ListItemDefaults.segmentedShapes(index = itemIndex++, count = itemCount),
+                        trailingContent = {
+                            Switch(checked = subAgentEnabled, onCheckedChange = onToggleSubAgent)
+                        },
+                    ) {
+                        Text(if (subAgentEnabled) "子代理已开启" else "开启子代理", maxLines = 1)
+                    }
 
                     if (showWorkspace) {
                         WorkspacePickerListItem(

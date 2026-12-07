@@ -44,6 +44,8 @@ data class Settings(
     val memoryModelId: Uuid? = null,
     // 子代理默认模型，没设置时用快速模型
     val subAgentModelId: Uuid? = null,
+    // 新会话默认是否允许拉起子代理
+    val defaultEnableSubAgent: Boolean = false,
     val memoryModelReasoningLevel: ReasoningLevel = ReasoningLevel.AUTO,
     val imageGenerationModelId: Uuid = Uuid.random(),
     val enableAutoTitle: Boolean = true,

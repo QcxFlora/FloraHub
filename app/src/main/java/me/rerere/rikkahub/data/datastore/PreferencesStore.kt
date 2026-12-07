@@ -115,6 +115,7 @@ class SettingsStore internal constructor(
         val FAST_MODEL_REASONING_LEVEL = stringPreferencesKey("fast_model_reasoning_level")
         val MEMORY_MODEL = stringPreferencesKey("memory_model")
         val SUB_AGENT_MODEL = stringPreferencesKey("sub_agent_model")
+        val DEFAULT_SUB_AGENT_ENABLED = booleanPreferencesKey("default_sub_agent_enabled")
         val MEMORY_MODEL_REASONING_LEVEL = stringPreferencesKey("memory_model_reasoning_level")
         val TRANSLATE_MODEL = stringPreferencesKey("translate_model")
         val ENABLE_SUGGESTION = booleanPreferencesKey("enable_suggestion")

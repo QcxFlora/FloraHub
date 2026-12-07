@@ -252,9 +252,8 @@ class ChatService(
                 ?: error("Parent conversation $parentId not found")
             val settings = settingsStore.awaitLoaded()
             val assistant = settings.getStoredAssistantOf(parent)
-            // 子代理模型：助手单独指定 > 设置里的默认子代理模型 > 快速模型
-            val modelId = assistant.subAgentModelId
-                ?: settings.subAgentModelId
+            // 子代理模型：设置里的默认子代理模型 > 快速模型
+            val modelId = settings.subAgentModelId
                 ?: settings.fastModelId
             val childId = Uuid.random()
             val childTitle = title.trim().ifBlank { "子代理 ${childId.toString().take(4)}" }
@@ -557,8 +556,14 @@ class ChatService(
         dispatchInbox(conversationId)
     }
 
-    fun sendMessage(conversationId: Uuid, content: List<UIMessagePart>, answer: Boolean = true) {
-        if (content.isEmptyInputMessage()) return
+    /** 会话级子代理开关：只影响当前对话，不写回助手 */
+    fun setSubAgentEnabled(conversationId: Uuid, enabled: Boolean) {
+        appScope.launch {
+            mutate(conversationId) { it.copy(subAgentEnabled = enabled) }
+        }
+    }
+
+    fun sendMessage(conversationId: Uuid, content: List<UIMessagePart>, answer: Boolean = true) {        if (content.isEmptyInputMessage()) return
         val session = sessionManager.getOrCreate(conversationId)
         synchronized(session) {
             // 没有排队的用户输入时，新消息就是用户要继续的意思；等待中的通知跟着这一轮发出
@@ -850,11 +855,10 @@ class ChatService(
             // 中途压缩把检查点插在回复之后；重新生成较早的消息时后面还有别的节点，不压缩
             val canCompress = regenerateNodeId == null || conversation.messageNodes.lastOrNull()?.id == regenerateNodeId
 
-            // 主会话开启子代理时把入口交给工具；子代理会话不注入，避免无限套娃
-            val subAgentHost = if (
-                conversation.parentConversationId == null &&
-                settings.getAssistantOf(conversation).enableSubAgent
-            ) {
+            // 主会话开启子代理时把入口交给工具；子代理会话不注入，避免无限套娃。
+            // 开关跟着会话走，null 表示跟随设置里的默认值
+            val subAgentEnabled = conversation.subAgentEnabled ?: settings.defaultEnableSubAgent
+            val subAgentHost = if (conversation.parentConversationId == null && subAgentEnabled) {
                 SubAgentHostImpl(conversationId)
             } else {
                 null

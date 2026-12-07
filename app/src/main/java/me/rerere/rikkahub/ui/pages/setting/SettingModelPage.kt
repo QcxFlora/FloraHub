@@ -13,6 +13,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -252,9 +253,23 @@ private fun ModelSettingsPage(settings: Settings, vm: SettingVM, contentPadding:
             val contentColor = MaterialTheme.colorScheme.onPrimaryContainer
             CardGroup {
                 formItem(
+                    headlineContent = { Text("新对话默认开启子代理") },
+                    supportingContent = {
+                        Text("关掉时，每个新对话都要在输入框的加号菜单里单独打开；已经开始的对话各自记住自己的开关。")
+                    },
+                    trailingContent = {
+                        Switch(
+                            checked = settings.defaultEnableSubAgent,
+                            onCheckedChange = { enabled ->
+                                vm.updateSettings { latest -> latest.copy(defaultEnableSubAgent = enabled) }
+                            },
+                        )
+                    },
+                )
+                formItem(
                     headlineContent = { Text("子代理模型") },
                     supportingContent = {
-                        Text("主助手拉起子代理时默认使用的模型；助手设置里可以单独指定。没设置时跟随快速模型。")
+                        Text("子代理默认使用的模型。没设置时跟随快速模型。")
                     },
                 ) {
                     ModelField(

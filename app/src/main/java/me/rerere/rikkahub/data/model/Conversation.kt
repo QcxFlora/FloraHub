@@ -38,6 +38,8 @@ data class Conversation(
     val folderId: Uuid? = null,
     // 子代理会话：指向拉起它的主会话，null 表示普通会话。子代理不能再拉起子代理
     val parentConversationId: Uuid? = null,
+    // 这个会话是否允许拉起子代理；null 表示跟随设置里的默认值
+    val subAgentEnabled: Boolean? = null,
     @Transient
     val newConversation: Boolean = false
 ) {

@@ -366,8 +366,12 @@ class ChatVM(
         chatService.sendMessage(_conversationId, content, answer)
     }
 
-    fun handleMessageEdit(parts: List<UIMessagePart>, messageId: Uuid) {
-        if (parts.isEmptyInputMessage()) return
+    // 会话级的子代理开关：只改当前对话，不动助手
+    fun setSubAgentEnabled(enabled: Boolean) {
+        chatService.setSubAgentEnabled(_conversationId, enabled)
+    }
+
+    fun handleMessageEdit(parts: List<UIMessagePart>, messageId: Uuid) {        if (parts.isEmptyInputMessage()) return
 
         viewModelScope.launch {
             chatService.editMessage(_conversationId, messageId, parts)
