@@ -178,13 +178,13 @@ fun ChatInput(
     fun sendMessage() {
         focusManager.clearFocus(force = true)
         keyboardController?.hide()
-        if (loading && state.isEmpty()) onCancelClick() else onSendClick()
+        onSendClick()
     }
 
     fun sendMessageWithoutAnswer() {
         focusManager.clearFocus(force = true)
         keyboardController?.hide()
-        if (loading && state.isEmpty()) onCancelClick() else onLongSendClick()
+        onLongSendClick()
     }
 
     val asr = LocalASRState.current
@@ -346,19 +346,19 @@ fun ChatInput(
                                     onClick = onShowBackgroundTasks,
                                 )
                             }
+                        }
 
-                            // 暂停/继续：模型一旦开始输出就停不下来时，用它打断这一轮
-                            ActionIconButton(onClick = onToggleTaskPause) {
-                                Icon(
-                                    imageVector = if (taskPaused) HugeIcons.Play else HugeIcons.Pause,
-                                    contentDescription = if (taskPaused) "继续" else "暂停",
-                                    tint = if (taskPaused) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                )
-                            }
+                        // 暂停/继续：模型一旦开始输出就停不下来时，用它打断这一轮
+                        ActionIconButton(onClick = onToggleTaskPause) {
+                            Icon(
+                                imageVector = if (taskPaused) HugeIcons.Play else HugeIcons.Pause,
+                                contentDescription = if (taskPaused) "继续" else "暂停",
+                                tint = if (taskPaused) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            )
                         }
 
                         ActionIconButton(
@@ -435,16 +435,12 @@ private fun SendButton(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // 只要这一轮还在跑（包括执行工具）且输入框为空，就显示停止键：
-    // 点它是结束这一轮，后台任务不受影响，结束后消息就能发出去
-    val showStop = loading && empty
+    // 发送键只管发送：停止交给输入框右下角的暂停按钮，这里不再变成取消键
     val containerColor = when {
-        showStop -> MaterialTheme.colorScheme.errorContainer
         empty -> MaterialTheme.colorScheme.surfaceContainerHigh
         else -> MaterialTheme.colorScheme.primary
     }
     val contentColor = when {
-        showStop -> MaterialTheme.colorScheme.onErrorContainer
         empty -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
         else -> MaterialTheme.colorScheme.onPrimary
     }
@@ -455,7 +451,7 @@ private fun SendButton(
             .testTag("chat_send_button")
             .clip(CircleShape)
             .combinedClickable(
-                enabled = showStop || !empty,
+                enabled = !empty,
                 onClick = onClick,
                 onLongClick = onLongClick,
             )
@@ -467,8 +463,8 @@ private fun SendButton(
             content = {},
         )
         Icon(
-            imageVector = if (showStop) HugeIcons.Cancel01 else HugeIcons.ArrowUp02,
-            contentDescription = stringResource(if (showStop) R.string.stop else R.string.send),
+            imageVector = HugeIcons.ArrowUp02,
+            contentDescription = stringResource(R.string.send),
             tint = contentColor,
             modifier = Modifier.size(18.dp)
         )

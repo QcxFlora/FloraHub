@@ -274,6 +274,8 @@ class ChatVM(
 
     fun pauseMessageQueue() = chatService.pauseInbox(_conversationId)
 
+    fun continueGeneration() = chatService.continueGeneration(_conversationId)
+
     // 这个会话启动的后台命令，按启动时间排序
     val backgroundTasks: StateFlow<List<BackgroundShellTask>> = backgroundShellManager.tasks
         .map { tasks -> tasks.values.filter { it.conversationId == _conversationId }.sortedBy { it.startedAt } }

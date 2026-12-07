@@ -401,7 +401,7 @@ private fun ChatPageContent(
                     onStopVoiceMode = vm.voiceSession::stop,
                     taskPaused = inboxState.paused,
                     onToggleTaskPause = {
-                        if (inboxState.paused) vm.resumeMessageQueue() else vm.pauseMessageQueue()
+                        if (inboxState.paused) vm.continueGeneration() else vm.pauseMessageQueue()
                     },
                     state = inputState,
                     messageQueue = messageQueue,

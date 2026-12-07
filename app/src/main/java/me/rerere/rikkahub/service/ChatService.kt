@@ -102,6 +102,9 @@ import kotlin.uuid.Uuid
 
 private const val TAG = "ChatService"
 
+/** 用户按「继续」时投给模型的那条提示在收件箱里的 key */
+private const val CONTINUE_NOTICE_KEY = "continue"
+
 // 一轮回复里连续调用工具可以跑很久，每隔这么久把已经执行完的步骤落一次库
 private val TurnCheckpointInterval = 30.seconds
 
@@ -579,6 +582,26 @@ class ChatService(
     fun pauseInbox(conversationId: Uuid) {
         sessionManager.get(conversationId)?.inbox?.pause()
         appScope.launch { stopGeneration(conversationId) }
+    }
+
+    /**
+     * 继续：给模型一条看不见的提示，让它接着上一条回复被打断的地方往下写。
+     *
+     * 单纯恢复队列不会让模型动起来，收件箱里没有它能处理的东西；
+     * 这里投一条通知，走和任务结束通知一样的通道：只在这一轮有效、不进历史、界面不显示。
+     */
+    fun continueGeneration(conversationId: Uuid) {
+        val session = sessionManager.get(conversationId) ?: return
+        session.inbox.post(
+            key = CONTINUE_NOTICE_KEY,
+            notice = UIMessagePart.Notice(
+                title = "",
+                text = "用户按了继续。请接着你上一条回复被中断的地方往下写，" +
+                    "不要重复已经说过的内容，也不要重新开头或总结。",
+            ),
+        )
+        session.inbox.resume()
+        dispatchInbox(conversationId)
     }
 
     /** 会话级子代理开关：只影响当前对话，不写回助手 */
