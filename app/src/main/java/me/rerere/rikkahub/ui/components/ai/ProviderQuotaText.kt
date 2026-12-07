@@ -100,15 +100,13 @@ fun rememberLiveProviderQuota(
 ): Result<ProviderQuota>? {
     val providerManager = koinInject<ProviderManager>()
     val context = LocalContext.current
-    // 网页模式每次都要开一个 WebView，不能一秒一次
-    val interval = if (providerSetting.webQuotaQuery() != null) 30_000L else intervalMillis
     var result by remember(providerSetting.id, providerSetting.hashCode()) {
         mutableStateOf<Result<ProviderQuota>?>(null)
     }
     LaunchedEffect(providerSetting.id, providerSetting.hashCode()) {
         while (currentCoroutineContext().isActive) {
             result = runCatching { queryQuota(providerManager, providerSetting, context) }
-            delay(interval)
+            delay(intervalMillis)
         }
     }
     return result

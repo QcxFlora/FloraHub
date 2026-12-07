@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -15,65 +16,91 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /**
- * 网页模式的余额抓取：开一个不可见的 WebView 打开余额页，等页面渲染完再按标记的 XPath 取文字。
+ * 网页模式的余额抓取。
  *
- * 和标记页面共用 WebView 的 Cookie 存储，用户在那里登录过，这里就能直接用。
+ * 有些站点只能登录后在网页上看余额，这里用一个常驻的隐藏 WebView 打开余额页：
+ * 第一次加载完就留着，之后每秒只执行一次取值脚本，页面自己刷新数据时能立刻读到；
+ * 每隔一段时间重新加载一次，防止单页应用长时间不更新。
+ *
+ * 和标记页面共用 WebView 的 Cookie 存储，用户在那里登录过，这里就直接能用。
  * 抓不到内容时抛错并说明是超时、没登录还是页面结构变了，不返回空值。
  */
 object WebQuotaFetcher {
-    private const val RENDER_DELAY_MS = 1_500L
-    private const val TIMEOUT_MS = 30_000L
+    private const val RENDER_DELAY_MS = 1_200L
+    private const val LOAD_TIMEOUT_MS = 20_000L
+    private const val RELOAD_AFTER_MS = 30_000L
+
+    private class Session(val view: WebView, val url: String) {
+        var ready = CompletableDeferred<Unit>()
+        var loadedAt = 0L
+    }
+
+    private var session: Session? = null
 
     suspend fun fetch(context: Context, url: String, xpath: String): String {
         require(url.isNotBlank()) { "还没有填余额网页地址" }
         require(xpath.isNotBlank()) {
             "还没有标记余额文字：打开余额网页，长按显示余额的地方，再点「标记为余额」"
         }
-        val text = withTimeoutOrNull(TIMEOUT_MS) {
-            withContext(Dispatchers.Main) { load(context.applicationContext, url, xpath) }
-        } ?: error("打开余额网页超时（${TIMEOUT_MS / 1000} 秒），检查网络，或先在网页里登录一次")
-        return text.trim().ifBlank {
-            error("页面上没找到已标记的文字。网页结构可能变了，重新标记一次；需要登录的站点先打开网页登录")
+        return withContext(Dispatchers.Main) {
+            val current = ensureSession(context.applicationContext, url)
+            if (!current.ready.isCompleted) {
+                val loaded = withTimeoutOrNull(LOAD_TIMEOUT_MS) { current.ready.await(); true } ?: false
+                if (!loaded) {
+                    error("打开余额网页超时（${LOAD_TIMEOUT_MS / 1000} 秒），检查网络，或先打开网页登录一次")
+                }
+            }
+            if (System.currentTimeMillis() - current.loadedAt > RELOAD_AFTER_MS) {
+                reload(current)
+            }
+            val text = withTimeoutOrNull(LOAD_TIMEOUT_MS) { evaluate(current.view, xpath) }
+                ?: error("读取余额超时，页面可能卡住了")
+            text.trim().ifBlank {
+                error("页面上没找到已标记的文字。网页结构可能变了，重新标记一次；需要登录的站点先打开网页登录")
+            }
         }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private suspend fun load(context: Context, url: String, xpath: String): String =
-        suspendCancellableCoroutine { cont ->
-            val view = WebView(context)
-            var finished = false
-            fun finish(result: Result<String>) {
-                if (finished) return
-                finished = true
-                view.stopLoading()
-                view.destroy()
-                result.onSuccess { cont.resume(it) }
-                    .onFailure { cont.resumeWithException(it) }
-            }
-            view.settings.javaScriptEnabled = true
-            view.settings.domStorageEnabled = true
-            view.webViewClient = object : WebViewClient() {
+    private fun ensureSession(context: Context, url: String): Session {
+        val existing = session
+        if (existing != null && existing.url == url) return existing
+        existing?.view?.destroy()
+        val view = WebView(context).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.useWideViewPort = true
+            settings.loadWithOverviewMode = true
+            webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView, pageUrl: String) {
-                    // 余额多半是 JS 渲染出来的，onPageFinished 时可能还没有，等一拍再取
-                    view.postDelayed({
-                        view.evaluateJavascript(script(xpath)) { raw ->
-                            val text = runCatching {
-                                Json.parseToJsonElement(raw).jsonPrimitive.content
-                            }.getOrElse { "" }
-                            finish(Result.success(text))
-                        }
-                    }, RENDER_DELAY_MS)
+                    view.postDelayed({ session?.takeIf { it.view === view }?.let(::markReady) }, RENDER_DELAY_MS)
                 }
             }
-            cont.invokeOnCancellation {
-                view.post {
-                    if (!finished) {
-                        finished = true
-                        view.destroy()
-                    }
-                }
+        }
+        val created = Session(view, url)
+        session = created
+        view.loadUrl(url)
+        return created
+    }
+
+    private fun reload(current: Session) {
+        current.loadedAt = System.currentTimeMillis()
+        current.view.reload()
+    }
+
+    private fun markReady(current: Session) {
+        current.loadedAt = System.currentTimeMillis()
+        if (!current.ready.isCompleted) current.ready.complete(Unit)
+    }
+
+    private suspend fun evaluate(view: WebView, xpath: String): String =
+        suspendCancellableCoroutine { cont ->
+            view.evaluateJavascript(script(xpath)) { raw ->
+                val text = runCatching {
+                    Json.parseToJsonElement(raw).jsonPrimitive.content
+                }.getOrElse { "" }
+                if (cont.isActive) cont.resume(text)
             }
-            view.loadUrl(url)
         }
 
     private fun script(xpath: String): String {
