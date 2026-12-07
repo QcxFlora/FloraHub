@@ -6,6 +6,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -30,6 +31,10 @@ object WebQuotaFetcher {
     private const val LOAD_TIMEOUT_MS = 20_000L
     private const val RELOAD_AFTER_MS = 30_000L
 
+    // 单页应用的余额是异步渲染的，页面加载完那一刻往往还没有内容，多试几次再判失败
+    private const val READ_RETRY_WINDOW_MS = 8_000L
+    private const val EVALUATE_TIMEOUT_MS = 3_000L
+
     private class Session(val view: WebView, val url: String) {
         var ready = CompletableDeferred<Unit>()
         var loadedAt = 0L
@@ -53,8 +58,13 @@ object WebQuotaFetcher {
             if (System.currentTimeMillis() - current.loadedAt > RELOAD_AFTER_MS) {
                 reload(current)
             }
-            val text = withTimeoutOrNull(LOAD_TIMEOUT_MS) { evaluate(current.view, xpath) }
-                ?: error("读取余额超时，页面可能卡住了")
+            var text = ""
+            val deadline = System.currentTimeMillis() + READ_RETRY_WINDOW_MS
+            while (System.currentTimeMillis() < deadline) {
+                text = withTimeoutOrNull(EVALUATE_TIMEOUT_MS) { evaluate(current.view, xpath) }.orEmpty()
+                if (text.isNotBlank()) break
+                delay(400)
+            }
             text.trim().ifBlank {
                 error("页面上没找到已标记的文字。网页结构可能变了，重新标记一次；需要登录的站点先打开网页登录")
             }
