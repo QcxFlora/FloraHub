@@ -21,7 +21,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "me.rerere.rikkahub.flora"
+        applicationId = "io.github.qcxflora.florahub"
         minSdk = 26
         targetSdk = 37
         versionCode = 201
