@@ -52,6 +52,9 @@ import org.koin.android.ext.koin.androidLogger
 import org.koin.androidx.workmanager.koin.workManagerFactory
 import org.koin.core.context.startKoin
 import java.io.File
+import android.net.Uri
+import me.rerere.rikkahub.data.logging.AppLog
+import me.rerere.rikkahub.data.logging.LogSinkPrefs
 
 private const val TAG = "RikkaHubApp"
 
@@ -101,6 +104,9 @@ class RikkaHubApp : Application() {
 
         // 传进来的安装包只当一次性的投递，启动时清空，不占用工作区
         clearApkStaging()
+
+        // 用户在设置里打开了「保存运行日志」就挂上崩溃兜底
+        setupLogSink()
 
         // check workspace integrity (mark workspaces with missing files as broken after backup restore)
         checkWorkspaceIntegrity()
@@ -183,6 +189,24 @@ class RikkaHubApp : Application() {
      * 里面只有用户临时传进来给 AI 看的安装包，重启就没有保留价值；
      * 用户要改这些包，得按提示新建项目目录再挪过去。
      */
+    /**
+     * 按用户设置挂上日志落盘。
+     *
+     * 目录授权在设置页选目录时就已经持久化；这里只做安装与崩溃兜底。
+     * 授权失效时 AppLog 会自己停下并记日志，不会反复失败。
+     */
+    private fun setupLogSink() {
+        val config = LogSinkPrefs.read(this)
+        if (!config.isReady) return
+        AppLog.install(this, Uri.parse(config.treeUri))
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            AppLog.writeSync("E", "Crash", "未捕获异常，线程=${thread.name}", error)
+            previous?.uncaughtException(thread, error)
+        }
+        AppLog.write("I", "App", "启动完成，日志落盘已生效")
+    }
+
     private fun clearApkStaging() {
         get<AppScope>().launch(Dispatchers.IO) {
             runCatching {

@@ -37,6 +37,12 @@ import me.rerere.rikkahub.ui.hooks.rememberSharedPreferenceBoolean
 import me.rerere.rikkahub.ui.theme.CustomColors
 import me.rerere.rikkahub.utils.plus
 import org.koin.androidx.compose.koinViewModel
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import me.rerere.rikkahub.data.logging.AppLog
+import me.rerere.rikkahub.data.logging.LogSinkPrefs
 
 @Composable
 fun SettingPreferencesGeneralPage(vm: SettingVM = koinViewModel()) {
@@ -91,6 +97,53 @@ fun SettingPreferencesGeneralPage(vm: SettingVM = koinViewModel()) {
                         onCheckedChange = { updateDisplaySetting(displaySetting.copy(sendOnEnter = it)) },
                         supportingContent = { Text(stringResource(R.string.setting_display_page_send_on_enter_desc)) },
                         headlineContent = { Text(stringResource(R.string.setting_display_page_send_on_enter_title)) },
+                    )
+                }
+            }
+
+            item {
+                CardGroup {
+                    val context = LocalContext.current
+                    val logEnabled = rememberSharedPreferenceBoolean("log_to_file_enabled")
+                    var logTreeUri by remember { mutableStateOf(LogSinkPrefs.read(context).treeUri) }
+                    val picker = rememberLauncherForActivityResult(
+                        ActivityResultContracts.OpenDocumentTree(),
+                    ) { uri ->
+                        if (uri == null) {
+                            // 没选目录就等于没开，别留一个写不出文件的开关
+                            logEnabled.value = false
+                        } else {
+                            context.contentResolver.takePersistableUriPermission(
+                                uri,
+                                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                            )
+                            LogSinkPrefs.setTreeUri(context, uri.toString())
+                            logTreeUri = uri.toString()
+                            logEnabled.value = true
+                            AppLog.install(context, uri)
+                            AppLog.write("I", "Settings", "日志落盘已开启")
+                        }
+                    }
+                    switchItem(
+                        checked = logEnabled.value,
+                        onCheckedChange = { checked ->
+                            if (checked) {
+                                picker.launch(null)
+                            } else {
+                                logEnabled.value = false
+                                AppLog.uninstall()
+                            }
+                        },
+                        supportingContent = {
+                            Text(
+                                if (logTreeUri.isEmpty()) {
+                                    "开启后选择文件夹，运行日志按天写入，关闭立即停止"
+                                } else {
+                                    "已保存到选定文件夹；日志按天分文件，关闭立即停止"
+                                },
+                            )
+                        },
+                        headlineContent = { Text("保存运行日志") },
                     )
                 }
             }
