@@ -118,7 +118,10 @@ class ChatRequestFactory(
             model = model,
             providerSetting = provider,
             conversationId = conversation.id,
-            conversationSystemPrompt = conversation.customSystemPrompt,
+            conversationSystemPrompt = listOfNotNull(
+                conversation.customSystemPrompt?.takeIf { it.isNotBlank() },
+                APK_STAGING_GUIDE,
+            ).joinToString("\n\n"),
             workspaceCwd = conversation.workspaceCwd,
             memories = if (assistant.enableMemory) memoryRepository.getFiles(assistant.memoryId) else emptyList(),
             tools = chatToolFactory.createTools(
@@ -359,3 +362,16 @@ internal fun backgroundTextGenerationParams(
 
 internal fun Settings.retryPolicy() =
     if (networkSetting.enableAutoRetry) RetryPolicy.NETWORK else RetryPolicy.NONE
+
+/**
+ * 工作区里 APK 目录的约定。
+ *
+ * 这个目录每次启动都会被清空，所以模型不能把它当项目目录用；
+ * 要改包必须先建项目目录并复制过去，否则改动会随清理一起消失。
+ */
+private const val APK_STAGING_GUIDE = """
+工作区约定：
+- 工作区根目录下的「APK」文件夹只放用户临时传给你的安装包。应用每次启动都会清空这个文件夹，里面的东西不会保留。
+- 要分析或修改这些安装包，先在工作区里新建一个项目文件夹（例如 `<包名>-项目`），把 APK 复制过去再动手。
+- 不要在 APK 文件夹里直接改文件，也不要把自己的产物写进去。
+"""

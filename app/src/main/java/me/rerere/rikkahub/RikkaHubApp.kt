@@ -99,6 +99,9 @@ class RikkaHubApp : Application() {
         // cleanup workspace temp dirs (proot + rootfs /tmp)
         cleanupWorkspaceTempDirs()
 
+        // 传进来的安装包只当一次性的投递，启动时清空，不占用工作区
+        clearApkStaging()
+
         // check workspace integrity (mark workspaces with missing files as broken after backup restore)
         checkWorkspaceIntegrity()
 
@@ -170,6 +173,22 @@ class RikkaHubApp : Application() {
                 get<WorkspaceManager>().cleanupAllTempDirs()
             }.onFailure {
                 Log.e(TAG, "cleanupWorkspaceTempDirs failed", it)
+            }
+        }
+    }
+
+    /**
+     * 清空所有工作区里的 APK 暂存目录。
+     *
+     * 里面只有用户临时传进来给 AI 看的安装包，重启就没有保留价值；
+     * 用户要改这些包，得按提示新建项目目录再挪过去。
+     */
+    private fun clearApkStaging() {
+        get<AppScope>().launch(Dispatchers.IO) {
+            runCatching {
+                get<WorkspaceRepository>().clearApkStaging()
+            }.onFailure {
+                Log.e(TAG, "clearApkStaging failed", it)
             }
         }
     }

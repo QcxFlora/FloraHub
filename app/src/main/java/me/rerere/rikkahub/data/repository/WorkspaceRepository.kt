@@ -7,6 +7,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import me.rerere.rikkahub.data.datastore.SettingsStore
@@ -44,6 +45,9 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import kotlin.uuid.Uuid
+
+/** 传进来的 APK 统一放这个目录，应用启动时清空 */
+const val APK_STAGING_DIR = "APK"
 
 class WorkspaceRepository(
     private val dao: WorkspaceDAO,
@@ -385,6 +389,29 @@ class WorkspaceRepository(
         cwd: String,
         taskId: String,
     ): WorkspaceBackgroundCommand = withBackend(id) { it.startBackgroundCommand(command, cwd, taskId) }
+
+    /**
+     * 清空所有工作区里的 APK 暂存目录。
+     *
+     * 这个目录只放用户临时传进来给 AI 看的安装包，不算工作区内容，每次启动都清掉。
+     */
+    suspend fun clearApkStaging() = withContext(Dispatchers.IO) {
+        dao.listFlow().first().forEach { workspace ->
+            runCatching {
+                val entries = listFiles(workspace.id, WorkspaceStorageArea.FILES, APK_STAGING_DIR)
+                if (entries.isNotEmpty()) {
+                    deleteFile(
+                        id = workspace.id,
+                        area = WorkspaceStorageArea.FILES,
+                        path = APK_STAGING_DIR,
+                        recursive = true,
+                    )
+                }
+            }.onFailure {
+                android.util.Log.w("WorkspaceRepo", "清理 APK 目录失败: ${workspace.id}", it)
+            }
+        }
+    }
 
     suspend fun delete(id: String): Boolean {
         val workspace = dao.getById(id) ?: return false

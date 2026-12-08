@@ -77,6 +77,7 @@ import me.rerere.rikkahub.data.db.entity.WorkspaceEntity
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.Conversation
 import me.rerere.rikkahub.data.model.lastContextTokens
+import me.rerere.rikkahub.data.repository.APK_STAGING_DIR
 import me.rerere.rikkahub.data.repository.WorkspaceRepository
 import me.rerere.rikkahub.ui.components.ui.ExtensionSelector
 import me.rerere.rikkahub.ui.context.LocalNavController
@@ -299,7 +300,8 @@ internal fun FilesPicker(
                                             val entry = workspaceRepository.importFile(
                                                 id = workspaceId,
                                                 area = WorkspaceStorageArea.FILES,
-                                                destinationPath = "",
+                                                // 统一放 APK 目录：应用启动时会清空这里，不碰用户自己的文件
+                                                destinationPath = APK_STAGING_DIR,
                                                 fileName = "${app.packageName}.apk",
                                                 inputStream = File(app.apkPath).inputStream(),
                                             )
