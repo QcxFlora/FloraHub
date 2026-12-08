@@ -773,6 +773,11 @@ class ChatService(
 
     /** 只有通知在等时开的一轮：通知存成一个 user 节点，模型的回复是它的下一个节点 */
     private fun sendQueuedNotices(session: ConversationSession): Job {
+        // 正在压缩历史：通知先留在队列里，压缩结束再交给模型。
+        // 现在派发会和压缩抢上下文，模型拿到的还是压缩前的旧内容。
+        if (session.activity.value == SessionActivity.Compressing) {
+            return appScope.launch { }
+        }
         val conversationId = session.id
         session.replyMessageId.value = null
         val job = launchGenerationJob(conversationId = conversationId) {
@@ -1290,6 +1295,10 @@ class ChatService(
                     // 停止生成取消的不算失败，addError 会忽略
                     result.onFailure { e ->
                         addError(e, session.id, title = context.getString(R.string.error_title_compress_conversation))
+                    }
+                    // 压缩期间攒下的通知，等压缩结束再交给模型：现在上下文已经是压缩后的了
+                    result.onSuccess {
+                        sendQueuedNotices(session)
                     }
                 }
             }
