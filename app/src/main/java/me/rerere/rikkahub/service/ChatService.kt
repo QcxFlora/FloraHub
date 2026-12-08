@@ -354,6 +354,15 @@ class ChatService(
                 }
             }
         }
+        // 主会话这一轮结束后，顺手清掉已经跑完的子代理会话：
+        // 旧版本留下的、以及本轮派出去已经交付的，都不该继续留在列表里
+        if (session.state.value.parentConversationId == null) {
+            appScope.launch {
+                runCatching { cleanUpFinishedSubAgents(session.id) }
+                    .onFailure { Log.w(TAG, "Failed to clean up sub-agents", it) }
+            }
+        }
+
         // 取消只来自停止（已自行暂停）或删除，这里再暂停会盖掉停止后用户发送时恢复的队列
         if (cause != null && cause !is CancellationException) session.inbox.pause()
         if (session.state.value.isAwaitingToolApproval) {
@@ -819,6 +828,22 @@ class ChatService(
             )
         }
         session.flush()
+    }
+
+    /**
+     * 清掉已经交付完的子代理会话。
+     *
+     * 判据是「不在生成中」且「最后一条是助手回复」：还在跑、或者只排了任务没开始的不动。
+     */
+    private suspend fun cleanUpFinishedSubAgents(parentId: Uuid) {
+        val finished = conversationRepo.getSubAgents(parentId).filter { child ->
+            sessionManager.get(child.id)?.isGenerating != true &&
+                child.currentMessages.lastOrNull()?.role == MessageRole.ASSISTANT
+        }
+        finished.forEach { child ->
+            runCatching { deleteConversation(child.id) }
+                .onFailure { Log.w(TAG, "Failed to remove finished sub-agent ${child.id}", it) }
+        }
     }
 
     private fun List<UIMessagePart.Notice>.toNoticeNode() =
