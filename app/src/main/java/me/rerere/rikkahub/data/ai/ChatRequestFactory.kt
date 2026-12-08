@@ -69,6 +69,8 @@ class ChatTurnContext(
     val model: Model,
     val providerSetting: ProviderSetting,
     val conversationId: Uuid,
+    /** 用量记到哪个会话：子代理的消耗算到父会话头上，统计里不会多出一堆孤立条目 */
+    val billingConversationId: Uuid? = null,
     val conversationSystemPrompt: String?,
     val workspaceCwd: String?,
     val memories: List<MemoryFile>,
@@ -118,6 +120,8 @@ class ChatRequestFactory(
             model = model,
             providerSetting = provider,
             conversationId = conversation.id,
+            // 子代理的花费算到父会话，统计里不会多出一堆孤立的子代理条目
+            billingConversationId = conversation.parentConversationId,
             conversationSystemPrompt = listOfNotNull(
                 conversation.customSystemPrompt?.takeIf { it.isNotBlank() },
                 APK_STAGING_GUIDE,
@@ -153,7 +157,12 @@ class ChatRequestFactory(
         val request = AgentRequest(
             provider = usageRecorder.wrap(
                 providerManager.getProviderByType(turn.providerSetting),
-                UsageTag(UsageSource.CHAT, turn.assistant.id, turn.conversationId),
+                UsageTag(
+                    UsageSource.CHAT,
+                    turn.assistant.id,
+                    // 子代理的用量记到父会话，统计里不会多出孤立的子代理条目
+                    turn.billingConversationId ?: turn.conversationId,
+                ),
             ),
             providerSetting = turn.providerSetting,
             messages = messages,

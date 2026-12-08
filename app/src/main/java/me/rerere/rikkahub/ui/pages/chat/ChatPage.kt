@@ -393,6 +393,7 @@ private fun ChatPageContent(
                         onStop = vm::stopSubAgent,
                     )
                 }
+                if (conversation.parentConversationId == null) {
                 ChatInput(
                     onStartVoiceMode = onStartVoiceMode,
                     voiceState = voiceState,
@@ -451,6 +452,7 @@ private fun ChatPageContent(
                         showFilesSheet = true
                     },
                 )
+                }
                 }
             },
             containerColor = Color.Transparent,
