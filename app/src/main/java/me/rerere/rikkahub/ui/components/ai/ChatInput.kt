@@ -42,6 +42,7 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.BasicAlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -149,8 +150,6 @@ fun ChatInput(
     onResumeMessageQueue: () -> Unit = {},
     runningBackgroundTasks: Int = 0,
     onShowBackgroundTasks: () -> Unit = {},
-    // 队列被用户暂停时为 true，按钮切成「继续」
-    taskPaused: Boolean = false,
     onToggleTaskPause: () -> Unit = {},
     onStartVoiceMode: (() -> Unit)? = null,
     voiceState: VoiceSessionState = VoiceSessionState(),
@@ -350,17 +349,21 @@ fun ChatInput(
                             }
                         }
 
-                        // 暂停/继续：模型一旦开始输出就停不下来时，用它打断这一轮
+                        // 运行中显示高亮加载圈，点一下停住；停下后显示三角形，点一下接着往下写
                         ActionIconButton(onClick = onToggleTaskPause) {
-                            Icon(
-                                imageVector = if (taskPaused) HugeIcons.Play else HugeIcons.Pause,
-                                contentDescription = if (taskPaused) "继续" else "暂停",
-                                tint = if (taskPaused) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                            )
+                            if (loading) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = HugeIcons.Play,
+                                    contentDescription = "继续",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            }
                         }
 
                         ActionIconButton(
