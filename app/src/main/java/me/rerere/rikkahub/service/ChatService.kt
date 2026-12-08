@@ -336,17 +336,22 @@ class ChatService(
                     conversationId = parentId,
                     key = "subagent-${child.id}",
                     notice = UIMessagePart.Notice(
-                        title = "子代理「${child.title.ifBlank { child.id.toString() }}」已结束",
+                        title = "",
                         text = buildString {
                             appendLine("<subagent_notice>")
                             appendLine("Sub-agent `${child.id}` (${child.title}) has finished.")
                             appendLine("Its final reply:")
                             appendLine(reply?.takeIf { it.isNotBlank() } ?: "(no reply)")
-                            appendLine("Use read_subagent with conversationId ${child.id} for the full text.")
                             append("</subagent_notice>")
                         },
                     ),
                 )
+                // 子代理只为这一件事存在：结果已经交回主会话，立刻销毁，
+                // 不然每派一次就留一个会话在列表里，越积越多
+                if (cause == null) {
+                    runCatching { deleteConversation(child.id) }
+                        .onFailure { Log.w(TAG, "Failed to clean up sub-agent ${child.id}", it) }
+                }
             }
         }
         // 取消只来自停止（已自行暂停）或删除，这里再暂停会盖掉停止后用户发送时恢复的队列
