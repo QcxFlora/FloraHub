@@ -398,14 +398,8 @@ class ChatService(
                 }
             }
         }
-        // 主会话这一轮结束后，顺手清掉已经跑完的子代理会话：
-        // 旧版本留下的、以及本轮派出去已经交付的，都不该继续留在列表里
-        if (session.state.value.parentConversationId == null) {
-            appScope.launch {
-                runCatching { cleanUpFinishedSubAgents(session.id) }
-                    .onFailure { Log.w(TAG, "Failed to clean up sub-agents", it) }
-            }
-        }
+        // 主会话结束后不再删子代理会话：它们要能点开回看，
+        // 列表里通过 parentConversationId 过滤掉，不会混进用户自己的对话
 
         // 取消只来自停止（已自行暂停）或删除，这里再暂停会盖掉停止后用户发送时恢复的队列
         if (cause != null && cause !is CancellationException) session.inbox.pause()
