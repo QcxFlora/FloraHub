@@ -75,6 +75,27 @@ fun SettingPreferencesGeneralPage(vm: SettingVM = koinViewModel()) {
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = CustomColors.topBarColors.containerColor
     ) { contentPadding ->
+    val context = LocalContext.current
+    val logEnabled = rememberSharedPreferenceBoolean("log_to_file_enabled")
+    var logTreeUri by remember { mutableStateOf(LogSinkPrefs.read(context).treeUri) }
+    val logDirectoryPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree(),
+    ) { uri ->
+        if (uri == null) {
+            // 没选目录就等于没开，别留一个写不出文件的开关
+            logEnabled.value = false
+        } else {
+            context.contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+            )
+            LogSinkPrefs.setTreeUri(context, uri.toString())
+            logTreeUri = uri.toString()
+            logEnabled.value = true
+            AppLog.install(context, uri)
+            AppLog.write("I", "Settings", "日志落盘已开启")
+        }
+    }
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = contentPadding + PaddingValues(horizontal = 16.dp, vertical = 8.dp),
@@ -103,32 +124,11 @@ fun SettingPreferencesGeneralPage(vm: SettingVM = koinViewModel()) {
 
             item {
                 CardGroup {
-                    val context = LocalContext.current
-                    val logEnabled = rememberSharedPreferenceBoolean("log_to_file_enabled")
-                    var logTreeUri by remember { mutableStateOf(LogSinkPrefs.read(context).treeUri) }
-                    val picker = rememberLauncherForActivityResult(
-                        ActivityResultContracts.OpenDocumentTree(),
-                    ) { uri ->
-                        if (uri == null) {
-                            // 没选目录就等于没开，别留一个写不出文件的开关
-                            logEnabled.value = false
-                        } else {
-                            context.contentResolver.takePersistableUriPermission(
-                                uri,
-                                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
-                            )
-                            LogSinkPrefs.setTreeUri(context, uri.toString())
-                            logTreeUri = uri.toString()
-                            logEnabled.value = true
-                            AppLog.install(context, uri)
-                            AppLog.write("I", "Settings", "日志落盘已开启")
-                        }
-                    }
                     switchItem(
                         checked = logEnabled.value,
                         onCheckedChange = { checked ->
                             if (checked) {
-                                picker.launch(null)
+                                logDirectoryPicker.launch(null)
                             } else {
                                 logEnabled.value = false
                                 AppLog.uninstall()
