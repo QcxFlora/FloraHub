@@ -27,23 +27,18 @@ private fun SubAgentSummary.toJson(includeReply: Boolean = true) = buildJsonObje
 
 /** 子代理的使用规则，只挂在 spawn_subagent 上，避免三个工具各说一遍 */
 private val SUB_AGENT_SYSTEM_PROMPT = """
-## Sub-agents
+子代理使用说明：
 
-You can start sub-agents with `spawn_subagent`. Each one is a separate conversation with its own context, tools and workspace access; it runs in parallel while you keep talking to the user.
+spawn_subagent 会等子代理把这一轮跑完才返回，返回里带它的回复原文。
+不要以为「派出去就不用管了」——工具返回时你拿到的就是结果。
 
-Start one yourself, without waiting for the user to ask, when:
-- the work splits into independent pieces (several searches, several files, several checks) and doing them one by one would keep the user waiting;
-- a step is slow (builds, large searches, long commands) and there is still something useful you can say or do in this conversation;
-- you want a clean context for a self-contained task, so raw output does not flood the main conversation.
+如果它返回的是计划、待办、反问，而不是实际做完的结果，用 send_subagent_message
+继续下命令，例如「不要列计划，直接执行，改完把 diff 贴出来」。这同样会等到它回复才返回。
 
-Do not use it when:
-- the task is short, or you need its result in the very next step;
-- the user asked for one quick answer;
-- the task depends on context that only this conversation knows and you cannot restate it completely.
+子代理看不到这段对话。任务里必须写清：目标、限制、相关路径、要它交回什么。
+写得含糊它就会只给个计划。
 
-How to write the task: the sub-agent cannot see this conversation. Include the background, the exact goal, constraints, relevant paths or ids, and the expected output format. Say plainly what "done" looks like and what it must not do.
-
-After spawning you get a conversationId immediately and the sub-agent keeps running. Do not poll it in a loop. When it finishes, a notice with its final reply arrives here; then summarize the result for the user. Use `list_subagents` or `read_subagent` only when the user asks about progress or you need the full text.
+拿到需要的东西后立刻调用 close_subagent 关掉，不关会被每轮提醒。
 """.trimIndent()
 
 fun createSubAgentTools(host: SubAgentHost): List<Tool> = listOf(
@@ -70,9 +65,10 @@ fun createSubAgentTools(host: SubAgentHost): List<Tool> = listOf(
             format. State plainly what "done" looks like and what it must NOT do.
 
             What happens next:
-            - You get a conversationId back immediately; the sub-agent is already running.
-            - When it finishes, a notice with its final reply is delivered to this conversation, so do not
-              poll it in a loop. Use list_subagents or read_subagent only if the user asks about progress.
+            - It blocks until the sub-agent finishes this round, then returns its reply text.
+            - If the reply is only a plan or a question, keep talking to it with send_subagent_message
+              (also blocking) until you get the actual result.
+            - Call close_subagent when you have what you need.
             - The user sees each sub-agent folded under this conversation.
 
             Sub-agents cannot start further sub-agents. You can start several at once (one call each) and
@@ -118,7 +114,7 @@ fun createSubAgentTools(host: SubAgentHost): List<Tool> = listOf(
         description = """
             List the sub-agents you started from this conversation, newest first, with their status
             (running / finished) and a short preview of the latest reply. Use it when the user asks
-            "what are the sub-agents doing" or before starting a duplicate task. Do not poll it in a loop.
+            "what are the sub-agents doing" or before starting a duplicate task.
         """.trimIndent(),
         parameters = { InputSchema.Obj(properties = buildJsonObject { }) },
         execute = {
