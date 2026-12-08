@@ -183,7 +183,8 @@ private fun QuotaLabel(
     val quota = result?.getOrNull()
     val text = when {
         result == null -> "~"
-        quota == null -> "Error: ${result.exceptionOrNull()?.message}"
+        // 查询失败只给中文短提示：英文异常原文又长又会顶开布局，原因写日志里
+        quota == null -> "查询失败"
         else -> when (quota) {
             is ProviderQuota.Balance -> quota.value
             is ProviderQuota.UsageLimits -> quota.windows.joinToString(" · ") { window ->

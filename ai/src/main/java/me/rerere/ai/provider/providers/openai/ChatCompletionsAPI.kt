@@ -518,7 +518,9 @@ class ChatCompletionsAPI(
                         add(assistantMessage)
                     }
                     contentBuffer.clear()
-                    reasoningPart = null // 清空，下一个 group 可能有新的 reasoning
+                    // 不清空 reasoningPart：同一条助手消息被工具调用拆成多组时，
+                    // 后面带 tool_calls 的组也必须回传 reasoning_content，
+                    // 否则 DeepSeek thinking 模式会拒绝整个请求
 
                     // 紧跟 tool 结果消息
                     group.tools.forEach { tool ->
