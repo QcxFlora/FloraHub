@@ -125,6 +125,21 @@ fun SettingPreferencesGeneralPage(vm: SettingVM = koinViewModel()) {
             item {
                 CardGroup {
                     switchItem(
+                        checked = settings.defaultEnableSubAgent,
+                        onCheckedChange = { enabled ->
+                            vm.updateSettings { it.copy(defaultEnableSubAgent = enabled) }
+                        },
+                        supportingContent = {
+                            Text("新会话默认允许 AI 拉起子代理；关掉后会话里不会出现派活工具")
+                        },
+                        headlineContent = { Text("默认启用子代理") },
+                    )
+                }
+            }
+
+            item {
+                CardGroup {
+                    switchItem(
                         checked = logEnabled.value,
                         onCheckedChange = { checked ->
                             if (checked) {
