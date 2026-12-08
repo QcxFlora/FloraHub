@@ -122,12 +122,7 @@ class ChatRequestFactory(
             conversationId = conversation.id,
             // 子代理的花费算到父会话，统计里不会多出一堆孤立的子代理条目
             billingConversationId = conversation.parentConversationId,
-            conversationSystemPrompt = listOfNotNull(
-                conversation.customSystemPrompt?.takeIf { it.isNotBlank() },
-                APK_STAGING_GUIDE,
-                // 只有开启子代理时才提示：关着的时候工具本来也不在工具列表里
-                SUB_AGENT_GUIDE.takeIf { subAgentHost != null },
-            ).joinToString("\n\n"),
+            conversationSystemPrompt = conversation.customSystemPrompt,
             workspaceCwd = conversation.workspaceCwd,
             memories = if (assistant.enableMemory) memoryRepository.getFiles(assistant.memoryId) else emptyList(),
             tools = chatToolFactory.createTools(
@@ -263,6 +258,14 @@ class ChatRequestFactory(
                     }
                 if (effectiveSystemPrompt.isNotBlank()) {
                     append(effectiveSystemPrompt)
+                }
+
+                // 工作区与子代理的硬规则追加在用户提示之后，不覆盖用户自己的设置
+                appendLine()
+                append(APK_STAGING_GUIDE)
+                if (turn.tools.any { it.name == "spawn_subagent" }) {
+                    appendLine()
+                    append(SUB_AGENT_GUIDE)
                 }
 
                 // 记忆
