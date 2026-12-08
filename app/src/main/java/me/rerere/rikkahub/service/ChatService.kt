@@ -291,6 +291,8 @@ class ChatService(
             conversationRepo.insertConversation(child)
             val session = sessionManager.getOrCreate(childId)
             this@ChatService.sendMessage(childId, listOf(UIMessagePart.Text(task)))
+            // sendMessage 只是排上任务就返回，必须先等它真的开始跑
+            waitUntilSubAgentGenerating(session, childId)
             // 等它交回结果：调用方拿到的是子代理的真实回复，不是「已派出去」这种空话
             awaitSubAgentIdle(session, childId, "首轮执行")
             val reply = lastAssistantText(session)
@@ -321,6 +323,7 @@ class ChatService(
             // 上一轮还没跑完就先等它，避免两条消息抢同一轮
             awaitSubAgentIdle(session, id, "发消息前")
             this@ChatService.sendMessage(id, listOf(UIMessagePart.Text(message)))
+            waitUntilSubAgentGenerating(session, id)
             awaitSubAgentIdle(session, id, "等回复")
             return lastAssistantText(session) ?: error("子代理 $id 没有返回文本回复，它可能被停止或报错了")
         }
@@ -334,6 +337,25 @@ class ChatService(
             ?.joinToString("\n") { it.text }
             ?.trim()
             ?.ifBlank { null }
+
+        /**
+         * 等子代理真的开始跑。
+         *
+         * sendMessage 只是把任务排上就返回，isGenerating 要过一会儿才置位；
+         * 少了这一步，紧接着等「空闲」会立刻通过，于是拿到空回复。
+         */
+        private suspend fun waitUntilSubAgentGenerating(
+            session: ConversationSession,
+            id: Uuid,
+        ) {
+            val deadline = System.currentTimeMillis() + SUB_AGENT_START_TIMEOUT_MS
+            while (!session.isGenerating) {
+                if (System.currentTimeMillis() > deadline) {
+                    error("子代理 $id 没有开始执行，检查它的模型与工具配置")
+                }
+                delay(50)
+            }
+        }
 
         /**
          * 等子代理这一轮跑完。
@@ -1901,3 +1923,6 @@ private fun UIMessage.endsWithExecutedTool(): Boolean =
 
 /** 等子代理回复的上限；超时把原因抛给模型，不让主会话一起卡死 */
 private const val SUB_AGENT_REPLY_TIMEOUT_MS = 5 * 60 * 1000L
+
+/** 等子代理真正开始执行的上限；超时说明它根本没跑起来 */
+private const val SUB_AGENT_START_TIMEOUT_MS = 20_000L
