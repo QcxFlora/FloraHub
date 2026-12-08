@@ -29,16 +29,16 @@ private fun SubAgentSummary.toJson(includeReply: Boolean = true) = buildJsonObje
 private val SUB_AGENT_SYSTEM_PROMPT = """
 子代理使用说明：
 
-spawn_subagent 会等子代理把这一轮跑完才返回，返回里带它的回复原文。
-不要以为「派出去就不用管了」——工具返回时你拿到的就是结果。
+spawn_subagent 立刻返回，子代理在后台跑。它跑完后，回复会作为通知送到这个会话，
+你在下一轮就能看到，然后接着往下做。不要为了等回复去轮询。
 
-如果它返回的是计划、待办、反问，而不是实际做完的结果，用 send_subagent_message
-继续下命令，例如「不要列计划，直接执行，改完把 diff 贴出来」。这同样会等到它回复才返回。
+如果它回来的只是计划、待办或反问，用 send_subagent_message 继续下命令，
+例如「不要列计划，直接执行，改完把 diff 贴出来」。这条也是投递即返回。
 
 子代理看不到这段对话。任务里必须写清：目标、限制、相关路径、要它交回什么。
 写得含糊它就会只给个计划。
 
-拿到需要的东西后立刻调用 close_subagent 关掉，不关会被每轮提醒。
+不再需要时调用 close_subagent 关掉，不关会被每轮提醒。
 """.trimIndent()
 
 fun createSubAgentTools(host: SubAgentHost): List<Tool> = listOf(
@@ -65,10 +65,10 @@ fun createSubAgentTools(host: SubAgentHost): List<Tool> = listOf(
             format. State plainly what "done" looks like and what it must NOT do.
 
             What happens next:
-            - It blocks until the sub-agent finishes this round, then returns its reply text.
-            - If the reply is only a plan or a question, keep talking to it with send_subagent_message
-              (also blocking) until you get the actual result.
-            - Call close_subagent when you have what you need.
+            - It returns immediately; the sub-agent keeps running in the background.
+            - When it finishes, its reply arrives here as a notice, and you can continue from there.
+            - Do not poll in a loop. Continue with other work, or just wait for the notice.
+            - Call close_subagent when you no longer need it.
             - The user sees each sub-agent folded under this conversation.
 
             Sub-agents cannot start further sub-agents. You can start several at once (one call each) and
