@@ -397,9 +397,8 @@ private fun ChatPageContent(
                     onStartVoiceMode = onStartVoiceMode,
                     voiceState = voiceState,
                     onStopVoiceMode = vm.voiceSession::stop,
-                    onToggleTaskPause = {
-                        if (loadingJob != null) vm.pauseMessageQueue() else vm.continueGeneration()
-                    },
+                    onStopTask = { vm.pauseMessageQueue() },
+                    onContinueTask = { vm.continueGeneration() },
                     state = inputState,
                     messageQueue = messageQueue,
                     onRemoveQueuedMessage = vm::removeQueuedMessage,

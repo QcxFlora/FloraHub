@@ -150,7 +150,9 @@ fun ChatInput(
     onResumeMessageQueue: () -> Unit = {},
     runningBackgroundTasks: Int = 0,
     onShowBackgroundTasks: () -> Unit = {},
-    onToggleTaskPause: () -> Unit = {},
+    // 正在跑时是高亮转圈，点它停；没在跑时是三角，点它接着写
+    onStopTask: () -> Unit = {},
+    onContinueTask: () -> Unit = {},
     onStartVoiceMode: (() -> Unit)? = null,
     voiceState: VoiceSessionState = VoiceSessionState(),
     onStopVoiceMode: () -> Unit = {},
@@ -350,7 +352,7 @@ fun ChatInput(
                         }
 
                         // 运行中显示高亮加载圈，点一下停住；停下后显示三角形，点一下接着往下写
-                        ActionIconButton(onClick = onToggleTaskPause) {
+                        ActionIconButton(onClick = { if (loading) onStopTask() else onContinueTask() }) {
                             if (loading) {
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(18.dp),
