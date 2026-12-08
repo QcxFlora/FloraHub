@@ -1,0 +1,203 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 8.x" type="baseline">
+    <issue id="AcceptsUserCertificates" message="The Network Security Configuration allows the use of user certificates in the release version of your app" />
+    <issue id="AndroidGradlePluginVersion" message="A newer version of Gradle than 9.6.0 is available: 9.9.3" />
+    <issue id="AndroidGradlePluginVersion" message="A newer version of com.android.application than 9.4.0 is available: 9.5.3. (There is also a newer version of 9.4.𝑥 available, if upgrading to 9.5.3 is difficult: 9.4.1)" />
+    <issue id="AndroidGradlePluginVersion" message="A newer version of com.android.library than 9.4.0 is available: 9.5.3. (There is also a newer version of 9.4.𝑥 available, if upgrading to 9.5.3 is difficult: 9.4.1)" />
+    <issue id="AndroidGradlePluginVersion" message="A newer version of com.android.test than 9.4.0 is available: 9.5.3. (There is also a newer version of 9.4.𝑥 available, if upgrading to 9.5.3 is difficult: 9.4.1)" />
+    <issue id="AndroidGradlePluginVersion" message="A newer version of com.android.tools.build:gradle than 9.4.0 is available: 9.5.3. (There is also a newer version of 9.4.𝑥 available, if upgrading to 9.5.3 is difficult: 9.4.1)" />
+    <issue id="AutoboxingStateCreation" message="Prefer `mutableIntStateOf` instead of `mutableStateOf`" />
+    <issue id="AutoboxingStateCreation" message="Prefer `mutableLongStateOf` instead of `mutableStateOf`" />
+    <issue id="ContextCastToActivity" message="LocalContext should not be cast to Activity, use LocalActivity instead" />
+    <issue id="DefaultLocale" message="Implicitly using the default locale is a common source of bugs: Use `String.format(Locale, ...)` instead" />
+    <issue id="DiscouragedPrivateApi" message="Reflective access to sCursorWindowSize, which is not part of the public SDK and therefore likely to change in future Android releases" />
+    <issue id="EmptySuperCall" message="No need to call `super.onCleared`; the super method is defined to be empty" />
+    <issue id="ExifInterface" message="Avoid using `android.media.ExifInterface`; use `androidx.exifinterface.media.ExifInterface` instead" />
+    <issue id="GradleDependency" message="A newer version of androidx.camera:camera-camera2 than 1.6.2 is available: 1.7.0" />
+    <issue id="GradleDependency" message="A newer version of androidx.camera:camera-compose than 1.6.2 is available: 1.7.0" />
+    <issue id="GradleDependency" message="A newer version of androidx.camera:camera-lifecycle than 1.6.2 is available: 1.7.0" />
+    <issue id="GradleDependency" message="A newer version of androidx.compose.material3:material3 than 1.5.0-rc01 is available: 1.5.0" />
+    <issue id="GradleDependency" message="A newer version of androidx.compose:compose-bom than 2026.09.00 is available: 2026.12.00" />
+    <issue id="GradleDependency" message="A newer version of androidx.ink:ink-authoring-compose than 1.1.0-alpha10 is available: 1.1.0-alpha13" />
+    <issue id="GradleDependency" message="A newer version of androidx.ink:ink-brush than 1.1.0-alpha10 is available: 1.1.0-alpha13" />
+    <issue id="GradleDependency" message="A newer version of androidx.ink:ink-geometry than 1.1.0-alpha10 is available: 1.1.0-alpha13" />
+    <issue id="GradleDependency" message="A newer version of androidx.ink:ink-rendering than 1.1.0-alpha10 is available: 1.1.0-alpha13" />
+    <issue id="GradleDependency" message="A newer version of androidx.ink:ink-strokes than 1.1.0-alpha10 is available: 1.1.0-alpha13" />
+    <issue id="GradleDependency" message="A newer version of androidx.lifecycle:lifecycle-process than 2.11.0 is available: 2.11.1" />
+    <issue id="GradleDependency" message="A newer version of androidx.lifecycle:lifecycle-runtime-ktx than 2.11.0 is available: 2.11.1" />
+    <issue id="GradleDependency" message="A newer version of androidx.lifecycle:lifecycle-viewmodel-navigation3 than 2.11.0 is available: 2.11.1" />
+    <issue id="GradleDependency" message="A newer version of androidx.navigation3:navigation3-runtime than 1.2.1 is available: 1.2.2" />
+    <issue id="GradleDependency" message="A newer version of androidx.navigation3:navigation3-ui than 1.2.1 is available: 1.2.2" />
+    <issue id="GradleDependency" message="A newer version of androidx.test.uiautomator:uiautomator than 2.4.0 is available: 2.4.1" />
+    <issue id="GradleDependency" message="A newer version of com.google.firebase:firebase-bom than 35.1.0 is available: 35.2.0" />
+    <issue id="GradleDependency" message="A newer version of com.google.gms.google-services than 4.5.0 is available: 4.6.0" />
+    <issue id="IconLocation" message="Found bitmap drawable `res/drawable/kofi.webp` in densityless folder" />
+    <issue id="IconLocation" message="Found bitmap drawable `res/drawable/placeholder.webp` in densityless folder" />
+    <issue id="IconLocation" message="Found bitmap drawable `res/drawable/placeholder_dark.webp` in densityless folder" />
+    <issue id="IconLocation" message="Found bitmap drawable `res/drawable/siliconflow_dark.png` in densityless folder" />
+    <issue id="IconLocation" message="Found bitmap drawable `res/drawable/siliconflow_light.png` in densityless folder" />
+    <issue id="InlinedApi" message="Field requires API level 33 (current min is 26): `android.Manifest.permission#POST_NOTIFICATIONS`" />
+    <issue id="InsecureBaseConfiguration" message="Insecure Base Configuration" />
+    <issue id="LocalContextGetResourceValueCall" message="Querying resource values using LocalContext.current is not configuration-aware and may return stale values if the Configuration changes" />
+    <issue id="MissingTranslation" message="&quot;assistant_page_local_tools_phone_use_restart_service&quot; is not translated in &quot;ar&quot; (Arabic), &quot;de&quot; (German), &quot;ru&quot; (Russian), &quot;ko&quot; (Korean), &quot;ja&quot; (Japanese)" />
+    <issue id="MissingTranslation" message="&quot;assistant_page_local_tools_phone_use_service_stopped&quot; is not translated in &quot;ar&quot; (Arabic), &quot;de&quot; (German), &quot;ru&quot; (Russian), &quot;ko&quot; (Korean), &quot;ja&quot; (Japanese)" />
+    <issue id="ModifierFactoryExtensionFunction" message="Modifier factory functions should be extensions on Modifier" />
+    <issue id="ModifierParameter" message="Modifier parameter should be the first optional parameter" />
+    <issue id="NewApi" message="Call requires API level 30 (current min is 26): `takeScreenshot`" />
+    <issue id="NewApi" message="Field requires API level 30 (current min is 26): `android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction#ACTION_IME_ENTER`" />
+    <issue id="NewerVersionAvailable" message="A newer version of com.diffplug.spotless than 8.10.3 is available: 8.12.0" />
+    <issue id="NewerVersionAvailable" message="A newer version of com.github.mwiede:jsch than 2.28.8 is available: 2.28.9" />
+    <issue id="NewerVersionAvailable" message="A newer version of com.squareup.okhttp3:logging-interceptor than 5.5.0 is available: 5.5.1" />
+    <issue id="NewerVersionAvailable" message="A newer version of com.squareup.okhttp3:okhttp than 5.5.0 is available: 5.5.1" />
+    <issue id="NewerVersionAvailable" message="A newer version of com.squareup.okhttp3:okhttp-sse than 5.5.0 is available: 5.5.1" />
+    <issue id="NewerVersionAvailable" message="A newer version of dev.chrisbanes.haze:haze than 2.1.0 is available: 2.2.0" />
+    <issue id="NewerVersionAvailable" message="A newer version of dev.chrisbanes.haze:haze-blur than 2.1.0 is available: 2.2.0" />
+    <issue id="NewerVersionAvailable" message="A newer version of dev.chrisbanes.haze:haze-blur-material3 than 2.1.0 is available: 2.2.0" />
+    <issue id="NewerVersionAvailable" message="A newer version of dev.chrisbanes.haze:haze-glass than 2.1.0 is available: 2.2.0" />
+    <issue id="NewerVersionAvailable" message="A newer version of dev.chrisbanes.haze:haze-glass-material3 than 2.1.0 is available: 2.2.0" />
+    <issue id="NewerVersionAvailable" message="A newer version of io.coil-kt.coil3:coil-compose than 3.6.3 is available: 3.7.0" />
+    <issue id="NewerVersionAvailable" message="A newer version of io.coil-kt.coil3:coil-gif than 3.6.3 is available: 3.7.0" />
+    <issue id="NewerVersionAvailable" message="A newer version of io.coil-kt.coil3:coil-network-cache-control than 3.6.3 is available: 3.7.0" />
+    <issue id="NewerVersionAvailable" message="A newer version of io.coil-kt.coil3:coil-network-okhttp than 3.6.3 is available: 3.7.0" />
+    <issue id="NewerVersionAvailable" message="A newer version of io.coil-kt.coil3:coil-svg than 3.6.3 is available: 3.7.0" />
+    <issue id="NewerVersionAvailable" message="A newer version of io.github.dokar3:quickjs-kt than 1.0.15 is available: 1.1.3" />
+    <issue id="NewerVersionAvailable" message="A newer version of io.ktor:ktor-client-content-negotiation than 3.6.1 is available: 3.6.2" />
+    <issue id="NewerVersionAvailable" message="A newer version of io.ktor:ktor-client-core than 3.6.1 is available: 3.6.2" />
+    <issue id="NewerVersionAvailable" message="A newer version of io.ktor:ktor-client-okhttp than 3.6.1 is available: 3.6.2" />
+    <issue id="NewerVersionAvailable" message="A newer version of io.ktor:ktor-serialization-kotlinx-json than 3.6.1 is available: 3.6.2" />
+    <issue id="NewerVersionAvailable" message="A newer version of io.ktor:ktor-server-auth than 3.6.1 is available: 3.6.2" />
+    <issue id="NewerVersionAvailable" message="A newer version of io.ktor:ktor-server-caching-headers than 3.6.1 is available: 3.6.2" />
+    <issue id="NewerVersionAvailable" message="A newer version of io.ktor:ktor-server-cio than 3.6.1 is available: 3.6.2" />
+    <issue id="NewerVersionAvailable" message="A newer version of io.ktor:ktor-server-compression than 3.6.1 is available: 3.6.2" />
+    <issue id="NewerVersionAvailable" message="A newer version of io.ktor:ktor-server-conditional-headers than 3.6.1 is available: 3.6.2" />
+    <issue id="NewerVersionAvailable" message="A newer version of io.ktor:ktor-server-content-negotiation than 3.6.1 is available: 3.6.2" />
+    <issue id="NewerVersionAvailable" message="A newer version of io.ktor:ktor-server-core than 3.6.1 is available: 3.6.2" />
+    <issue id="NewerVersionAvailable" message="A newer version of io.ktor:ktor-server-cors than 3.6.1 is available: 3.6.2" />
+    <issue id="NewerVersionAvailable" message="A newer version of io.ktor:ktor-server-default-headers than 3.6.1 is available: 3.6.2" />
+    <issue id="NewerVersionAvailable" message="A newer version of io.ktor:ktor-server-host-common than 3.6.1 is available: 3.6.2" />
+    <issue id="NewerVersionAvailable" message="A newer version of io.ktor:ktor-server-sse than 3.6.1 is available: 3.6.2" />
+    <issue id="NewerVersionAvailable" message="A newer version of io.ktor:ktor-server-status-pages than 3.6.1 is available: 3.6.2" />
+    <issue id="NewerVersionAvailable" message="A newer version of io.pebbletemplates:pebble than 4.1.1 is available: 4.2.0" />
+    <issue id="NewerVersionAvailable" message="A newer version of org.bouncycastle:bcprov-jdk18on than 1.86 is available: 1.87" />
+    <issue id="NewerVersionAvailable" message="A newer version of org.jetbrains.kotlin.plugin.compose than 2.4.21 is available: 2.5.0" />
+    <issue id="NewerVersionAvailable" message="A newer version of org.jetbrains.kotlin.plugin.serialization than 2.4.21 is available: 2.5.0" />
+    <issue id="NewerVersionAvailable" message="A newer version of org.jetbrains.kotlinx:kotlinx-serialization-json than 1.12.0 is available: 1.13.0" />
+    <issue id="NewerVersionAvailable" message="A newer version of org.jsoup:jsoup than 1.23.2 is available: 1.24.1" />
+    <issue id="NewerVersionAvailable" message="A newer version of org.slf4j:slf4j-api than 2.0.18 is available: 2.0.20" />
+    <issue id="NewerVersionAvailable" message="A newer version of uk.uuid.slf4j:slf4j-android than 2.0.17-0 is available: 2.0.20-0" />
+    <issue id="NonObservableLocale" message="Reading locale in a non-observable way in a composable function" />
+    <issue id="ObsoleteSdkInt" message="This folder configuration (`v26`) is unnecessary; `minSdkVersion` is 26. Merge all the resources in this folder into `mipmap-anydpi`." />
+    <issue id="ObsoleteSdkInt" message="Unnecessary; `SDK_INT` is always &gt;= 26" />
+    <issue id="ObsoleteSdkInt" message="Unnecessary; `SDK_INT` is never &lt; 26" />
+    <issue id="PluralsCandidate" message="Formatting %d followed by words (&quot;Citations&quot;): This should probably be a plural rather than a string" />
+    <issue id="PluralsCandidate" message="Formatting %d followed by words (&quot;characters&quot;): This should probably be a plural rather than a string" />
+    <issue id="PluralsCandidate" message="Formatting %d followed by words (&quot;clips&quot;): This should probably be a plural rather than a string" />
+    <issue id="PluralsCandidate" message="Formatting %d followed by words (&quot;days&quot;): This should probably be a plural rather than a string" />
+    <issue id="PluralsCandidate" message="Formatting %d followed by words (&quot;entries&quot;): This should probably be a plural rather than a string" />
+    <issue id="PluralsCandidate" message="Formatting %d followed by words (&quot;files&quot;): This should probably be a plural rather than a string" />
+    <issue id="PluralsCandidate" message="Formatting %d followed by words (&quot;generating&quot;): This should probably be a plural rather than a string" />
+    <issue id="PluralsCandidate" message="Formatting %d followed by words (&quot;images&quot;): This should probably be a plural rather than a string" />
+    <issue id="PluralsCandidate" message="Formatting %d followed by words (&quot;items&quot;): This should probably be a plural rather than a string" />
+    <issue id="PluralsCandidate" message="Formatting %d followed by words (&quot;messages&quot;): This should probably be a plural rather than a string" />
+    <issue id="PluralsCandidate" message="Formatting %d followed by words (&quot;models&quot;): This should probably be a plural rather than a string" />
+    <issue id="PluralsCandidate" message="Formatting %d followed by words (&quot;more&quot;): This should probably be a plural rather than a string" />
+    <issue id="PluralsCandidate" message="Formatting %d followed by words (&quot;questions&quot;): This should probably be a plural rather than a string" />
+    <issue id="PluralsCandidate" message="Formatting %d followed by words (&quot;records&quot;): This should probably be a plural rather than a string" />
+    <issue id="PluralsCandidate" message="Formatting %d followed by words (&quot;results&quot;): This should probably be a plural rather than a string" />
+    <issue id="PluralsCandidate" message="Formatting %d followed by words (&quot;running&quot;): This should probably be a plural rather than a string" />
+    <issue id="PluralsCandidate" message="Formatting %d followed by words (&quot;selected&quot;): This should probably be a plural rather than a string" />
+    <issue id="PluralsCandidate" message="Formatting %d followed by words (&quot;steps&quot;): This should probably be a plural rather than a string" />
+    <issue id="PluralsCandidate" message="Formatting %d followed by words (&quot;tasks&quot;): This should probably be a plural rather than a string" />
+    <issue id="PluralsCandidate" message="Formatting %d followed by words (&quot;tokens&quot;): This should probably be a plural rather than a string" />
+    <issue id="PluralsCandidate" message="Formatting %d followed by words (&quot;versions&quot;): This should probably be a plural rather than a string" />
+    <issue id="Recycle" message="This `OutputStream` should be freed up after use with `#close()`" />
+    <issue id="RedundantLabel" message="Redundant label can be removed" />
+    <issue id="SetWorldReadable" message="Setting file permissions to world-readable can be risky, review carefully" />
+    <issue id="SetWorldWritable" message="Setting file permissions to world-writable can be risky, review carefully" />
+    <issue id="StaticFieldLeak" message="Do not place Android context classes in static fields (static reference to `FileLogSink` which has field `context` pointing to `Context`); this is a memory leak" />
+    <issue id="StaticFieldLeak" message="Do not place Android context classes in static fields (static reference to `Session` which has field `view` pointing to `WebView`); this is a memory leak" />
+    <issue id="TypographyDashes" message="Replace &quot;-&quot; with an &quot;en dash&quot; character (–, &amp;#8211;) ?" />
+    <issue id="TypographyEllipsis" message="Replace &quot;...&quot; with ellipsis character (…, &amp;#8230;) ?" />
+    <issue id="Typos" message="&quot;Avaliable&quot; is a common misspelling; did you mean &quot;Available&quot;?" />
+    <issue id="Typos" message="Did you mean &quot;central!&quot; instead of &quot;central1&quot;?" />
+    <issue id="Typos" message="Repeated word &quot;in&quot; in message: possible typo" />
+    <issue id="UnnecessaryArrayInit" message="This initialization lambda (`{ 0 }`) is unnecessary and is less efficient" />
+    <issue id="UnusedAttribute" message="Attribute `canTakeScreenshot` is only used in API level 30 and higher (current min is 26)" />
+    <issue id="UnusedResources" message="The resource `R.color.black` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.color.purple_200` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.color.purple_500` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.color.purple_700` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.color.teal_200` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.color.teal_700` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.color.white` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.drawable.patreon` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.assistant_page_actions` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.assistant_page_balanced` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.assistant_page_chaotic` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.assistant_page_context_message_limit_count` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.assistant_page_context_message_limit_too_small` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.assistant_page_context_message_limit_unlimited` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.assistant_page_creative` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.assistant_page_strict` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.assistant_page_top_p_value` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.built_in_search_description` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.built_in_search_title` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.chat_page_export_image` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.history_page_search` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.imggen_page_aspect_ratio_desc` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.imggen_page_aspect_ratio_landscape` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.imggen_page_aspect_ratio_portrait` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.imggen_page_aspect_ratio_square` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.imggen_page_aspect_ratio` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.imggen_page_model_selection_desc` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.imggen_page_model_selection` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.media_creation_page_reference_image` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.prompt_page_edit` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.reasoning_auto_desc` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.reasoning_custom` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.reasoning_heavy_desc` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.reasoning_light_desc` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.reasoning_medium_desc` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.reasoning_off_desc` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.rikkahub_provider_description` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.search_picker_turn_off` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.setting_display_page_enable_blur_effect_desc` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.setting_display_page_enable_blur_effect_title` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.setting_display_page_show_updates_desc` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.setting_display_page_title` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.setting_files_page_clean_confirmation` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.setting_model_page_prompt` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.setting_model_page_suggestion_model_desc` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.setting_model_page_suggestion_model` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.setting_model_page_title_model_desc` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.setting_model_page_title_model` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.setting_page_display_setting_desc` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.setting_page_display_setting` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.setting_page_interaction_notification_settings` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.setting_page_search_delete_provider` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.setting_tts_page_emotion_description` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.setting_tts_page_emotion` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.setting_tts_page_more_options_content_description` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.setting_tts_page_title` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.skills_page_more_actions` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.tool_ui_delete_failed` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.tool_ui_delete_file_default` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.tool_ui_delete_file` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.tool_ui_deleted` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.tool_ui_list_files_default` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.tool_ui_list_files_empty` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.tool_ui_list_files_items` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.tool_ui_list_files` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.tool_ui_move_file` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.workspace_detail_tool_delete_file` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.workspace_detail_tool_list_files` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.workspace_detail_tool_move_file` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.workspace_terminal_title_with_name` appears to be unused" />
+    <issue id="UnusedResources" message="The resource `R.string.workspace_terminal_title` appears to be unused" />
+    <issue id="UseKtx" message="Use the KTX extension function `Bitmap.scale` instead?" />
+    <issue id="UseKtx" message="Use the KTX extension function `SharedPreferences.edit` instead?" />
+    <issue id="UseKtx" message="Use the KTX extension function `String.toUri` instead?" />
+    <issue id="UseKtx" message="Use the KTX extension function `ViewGroup.isNotEmpty` instead?" />
+    <issue id="UseOfNonLambdaOffsetOverload" message="State backed values should use the lambda overload of Modifier.offset" />
+    <issue id="ViewConstructor" message="Custom view `IndicatorView` is missing constructor used by tools: `(Context)` or `(Context,AttributeSet)` or `(Context,AttributeSet,int)`" />
+</issues>

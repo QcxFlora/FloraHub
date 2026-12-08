@@ -51,6 +51,13 @@ versionCodeOverride?.let { value ->
 
 android {
     namespace = "me.rerere.rikkahub"
+
+    lint {
+        // 只把 baseline 里已有的历史问题压住，新引入的问题仍然硬失败
+        baseline = file("lint-baseline.xml")
+        abortOnError = true
+        checkReleaseBuilds = false
+    }
     compileSdk {
         version = release(37) {
             minorApiLevel = 2
