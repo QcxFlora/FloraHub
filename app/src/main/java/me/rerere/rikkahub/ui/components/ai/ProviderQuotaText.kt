@@ -1,5 +1,6 @@
 package me.rerere.rikkahub.ui.components.ai
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
@@ -9,6 +10,7 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -92,18 +94,25 @@ fun ProviderQuotaText(
 /**
  * 每 [intervalMillis] 重新查一次额度，给聊天页输入框边上实时显示用。
  * 不做缓存：查询本身失败时显示错误，等下一次轮询恢复。
+ *
+ * 间隔别调小：查询余额要走一次提供商接口，有的平台按请求计费或计次，
+ * 一秒一次等于让人白扣钱。
  */
 @Composable
 fun rememberLiveProviderQuota(
     providerSetting: ProviderSetting,
-    intervalMillis: Long = 1_000L,
+    intervalMillis: Long = 10_000L,
+    enabled: Boolean = true,
+    // 变一次就立刻重查，不需要等下一轮
+    refreshKey: Int = 0,
 ): Result<ProviderQuota>? {
     val providerManager = koinInject<ProviderManager>()
     val context = LocalContext.current
     var result by remember(providerSetting.id, providerSetting.hashCode()) {
         mutableStateOf<Result<ProviderQuota>?>(null)
     }
-    LaunchedEffect(providerSetting.id, providerSetting.hashCode()) {
+    LaunchedEffect(providerSetting.id, providerSetting.hashCode(), enabled, refreshKey) {
+        if (!enabled) return@LaunchedEffect
         while (currentCoroutineContext().isActive) {
             result = runCatching { queryQuota(providerManager, providerSetting, context) }
             delay(intervalMillis)
@@ -133,19 +142,29 @@ private suspend fun queryQuota(
         ?: error("Quota is not available")
 }
 
-/** 和 [ProviderQuotaText] 一样，但每秒重新查询 */
+/** 和 [ProviderQuotaText] 一样，但定期重新查询；接口模式点一下可以立刻再查 */
 @Composable
 fun LiveProviderQuotaText(
     providerSetting: ProviderSetting,
     modifier: Modifier = Modifier,
     style: TextStyle = LocalTextStyle.current,
     color: Color = Color.Unspecified,
-    intervalMillis: Long = 1_000L,
+    enabled: Boolean = true,
 ) {
     if (!providerSetting.supportsQuota) return
+    // 网页模式读的是本地那个常驻 WebView，不发网络请求，一秒一次不花钱；
+    // 接口模式每查一次都打提供商的余额接口，十秒一次，点一下立刻重查
+    val isWebMode = (providerSetting as? ProviderSetting.ApiKey)
+        ?.quotaQuery?.mode == QuotaQueryMode.WEB
+    val intervalMillis = if (isWebMode) 1_000L else 10_000L
+    var refreshKey by remember { mutableIntStateOf(0) }
     QuotaLabel(
-        result = rememberLiveProviderQuota(providerSetting, intervalMillis),
-        modifier = modifier,
+        result = rememberLiveProviderQuota(providerSetting, intervalMillis, enabled, refreshKey),
+        modifier = if (isWebMode) {
+            modifier
+        } else {
+            modifier.clickable { refreshKey++ }
+        },
         style = style,
         color = color,
     )

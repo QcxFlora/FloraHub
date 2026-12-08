@@ -325,6 +325,8 @@ fun ChatInput(
                                         providerSetting = quotaProvider,
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        // 生成期间不查：查询要走提供商接口，别在等模型的时候白扣钱
+                                        enabled = !loading,
                                     )
                                 }
 
