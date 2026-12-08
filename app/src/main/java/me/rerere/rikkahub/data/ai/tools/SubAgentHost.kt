@@ -32,6 +32,11 @@ interface SubAgentHost {
     /** 读取一个子代理；不是当前主会话的子代理时返回 null */
     suspend fun read(id: Uuid): SubAgentSummary?
 
-    /** 给子代理追加一条消息；正在执行时它会在当前步骤结束后看到 */
-    fun sendMessage(id: Uuid, message: String)
+    /**
+     * 给子代理发一条消息并等它回复。
+     *
+     * 和用户在主对话里发消息一样：子代理跑一轮，回复文本直接返回给调用方。
+     * 如果它正在执行，先等当前这一轮结束再发，避免两条消息抢同一轮。
+     */
+    suspend fun sendMessage(id: Uuid, message: String): String
 }

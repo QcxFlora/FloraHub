@@ -108,7 +108,9 @@ fun createSubAgentTools(host: SubAgentHost): List<Tool> = listOf(
             val task = params.string("task") ?: error("task is required")
             val title = params.string("title").orEmpty()
             val summary = host.spawn(task, title)
-            listOf(UIMessagePart.Text(summary.toJson(includeReply = false).toString()))
+            // spawn 会等到子代理交回第一轮结果，所以这里把回复一起给模型，
+            // 免得它以为「派出去了」就算完成
+            listOf(UIMessagePart.Text(summary.toJson(includeReply = true).toString()))
         },
     ),
     Tool(
@@ -186,10 +188,11 @@ fun createSubAgentTools(host: SubAgentHost): List<Tool> = listOf(
                 host.read(id) == null ->
                     listOf(UIMessagePart.Text("No sub-agent with id $raw in this conversation."))
                 else -> {
-                    host.sendMessage(id, message)
+                    // 等子代理回完这一轮，把它的回复原样交回给模型
+                    val reply = host.sendMessage(id, message)
                     listOf(UIMessagePart.Text(buildJsonObject {
                         put("conversationId", raw)
-                        put("status", "sent")
+                        put("reply", reply)
                     }.toString()))
                 }
             }

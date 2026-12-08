@@ -288,9 +288,17 @@ class ChatService(
                 ),
             )
             conversationRepo.insertConversation(child)
-            // 立刻开始执行，不等它结束；结束后由 onSessionGenerationFinished 通知主会话
+            val session = sessionManager.getOrCreate(childId)
             this@ChatService.sendMessage(childId, listOf(UIMessagePart.Text(task)))
-            return SubAgentSummary(id = childId, title = childTitle, running = true, lastReply = null)
+            // 等它交回结果：调用方拿到的是子代理的真实回复，不是「已派出去」这种空话
+            awaitSubAgentIdle(session, childId, "首轮执行")
+            val reply = lastAssistantText(session)
+            return SubAgentSummary(
+                id = childId,
+                title = childTitle,
+                running = false,
+                lastReply = reply,
+            )
         }
 
         override suspend fun list(): List<SubAgentSummary> =
@@ -302,13 +310,49 @@ class ChatService(
             return child.toSubAgentSummary()
         }
 
-        override fun sendMessage(id: Uuid, message: String) {
-            appScope.launch {
-                val child = conversationRepo.getConversationById(id) ?: return@launch
-                check(child.parentConversationId == parentId) {
-                    "Conversation $id is not a sub-agent of $parentId"
+        override suspend fun sendMessage(id: Uuid, message: String): String {
+            val child = conversationRepo.getConversationById(id)
+                ?: error("子代理会话不存在：$id")
+            check(child.parentConversationId == parentId) {
+                "Conversation $id is not a sub-agent of $parentId"
+            }
+            val session = sessionManager.getOrCreate(id)
+            // 上一轮还没跑完就先等它，避免两条消息抢同一轮
+            awaitSubAgentIdle(session, id, "发消息前")
+            this@ChatService.sendMessage(id, listOf(UIMessagePart.Text(message)))
+            awaitSubAgentIdle(session, id, "等回复")
+            return lastAssistantText(session) ?: error("子代理 $id 没有返回文本回复，它可能被停止或报错了")
+        }
+
+        /** 子代理最近一条助手回复的纯文本；还没回复时为 null。 */
+        private fun lastAssistantText(session: ConversationSession): String? = session.state.value.messageNodes
+            .lastOrNull { it.currentMessage.role == MessageRole.ASSISTANT }
+            ?.currentMessage
+            ?.parts
+            ?.filterIsInstance<UIMessagePart.Text>()
+            ?.joinToString("\n") { it.text }
+            ?.trim()
+            ?.ifBlank { null }
+
+        /**
+         * 等子代理这一轮跑完。
+         *
+         * 带上限：卡死的子代理不能把主会话也一起拖住，超时直接把原因抛给调用的模型。
+         */
+        private suspend fun awaitSubAgentIdle(
+            session: ConversationSession,
+            id: Uuid,
+            stage: String,
+        ) {
+            val deadline = System.currentTimeMillis() + SUB_AGENT_REPLY_TIMEOUT_MS
+            while (session.isGenerating) {
+                if (System.currentTimeMillis() > deadline) {
+                    error(
+                        "子代理 $id 在「$stage」超过 ${SUB_AGENT_REPLY_TIMEOUT_MS / 1000} 秒没有结束，" +
+                            "可能卡在长任务上；可以用 read_subagent 看它最后写了什么",
+                    )
                 }
-                this@ChatService.sendMessage(id, listOf(UIMessagePart.Text(message)))
+                delay(200)
             }
         }
 
@@ -1859,3 +1903,6 @@ class ChatService(
 // 一批工具按顺序执行，最后一个有了结果就是都执行完了；模型开始回复后末尾是新内容，不再成立
 private fun UIMessage.endsWithExecutedTool(): Boolean =
     (parts.lastOrNull() as? UIMessagePart.Tool)?.isExecuted == true
+
+/** 等子代理回复的上限；超时把原因抛给模型，不让主会话一起卡死 */
+private const val SUB_AGENT_REPLY_TIMEOUT_MS = 5 * 60 * 1000L
