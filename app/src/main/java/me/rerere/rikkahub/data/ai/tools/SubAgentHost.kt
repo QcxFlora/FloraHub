@@ -33,6 +33,13 @@ interface SubAgentHost {
     suspend fun read(id: Uuid): SubAgentSummary?
 
     /**
+     * 关闭一个子代理：先停掉它正在跑的生成，再删掉会话。
+     *
+     * 交付完就要关，否则它会一直挂在会话表里占用额度。
+     */
+    suspend fun close(id: Uuid)
+
+    /**
      * 给子代理发一条消息并等它回复。
      *
      * 和用户在主对话里发消息一样：子代理跑一轮，回复文本直接返回给调用方。

@@ -291,11 +291,8 @@ class ChatService(
             conversationRepo.insertConversation(child)
             val session = sessionManager.getOrCreate(childId)
             this@ChatService.sendMessage(childId, listOf(UIMessagePart.Text(task)))
-            // sendMessage 只是排上任务就返回，必须先等它真的开始跑
-            waitUntilSubAgentGenerating(session, childId)
             // 等它交回结果：调用方拿到的是子代理的真实回复，不是「已派出去」这种空话
-            awaitSubAgentIdle(session, childId, "首轮执行")
-            val reply = lastAssistantText(session)
+            val reply = awaitSubAgentReply(session, childId, previousReply = null)
             return SubAgentSummary(
                 id = childId,
                 title = childTitle,
@@ -313,6 +310,19 @@ class ChatService(
             return child.toSubAgentSummary()
         }
 
+        override suspend fun close(id: Uuid) {
+            val child = conversationRepo.getConversationById(id)
+                ?: return
+            check(child.parentConversationId == parentId) {
+                "Conversation $id is not a sub-agent of $parentId"
+            }
+            // 先停再删：正在跑的不能留着继续烧额度
+            if (sessionManager.get(id)?.isGenerating == true) {
+                stopGeneration(id)
+            }
+            deleteConversation(id)
+        }
+
         override suspend fun sendMessage(id: Uuid, message: String): String {
             val child = conversationRepo.getConversationById(id)
                 ?: error("子代理会话不存在：$id")
@@ -322,10 +332,9 @@ class ChatService(
             val session = sessionManager.getOrCreate(id)
             // 上一轮还没跑完就先等它，避免两条消息抢同一轮
             awaitSubAgentIdle(session, id, "发消息前")
+            val before = lastAssistantText(session)
             this@ChatService.sendMessage(id, listOf(UIMessagePart.Text(message)))
-            waitUntilSubAgentGenerating(session, id)
-            awaitSubAgentIdle(session, id, "等回复")
-            return lastAssistantText(session) ?: error("子代理 $id 没有返回文本回复，它可能被停止或报错了")
+            return awaitSubAgentReply(session, id, previousReply = before)
         }
 
         /** 子代理最近一条助手回复的纯文本；还没回复时为 null。 */
@@ -339,21 +348,29 @@ class ChatService(
             ?.ifBlank { null }
 
         /**
-         * 等子代理真的开始跑。
+         * 等子代理交回一条新回复。
          *
-         * sendMessage 只是把任务排上就返回，isGenerating 要过一会儿才置位；
-         * 少了这一步，紧接着等「空闲」会立刻通过，于是拿到空回复。
+         * 不能只看 isGenerating：sendMessage 只是把任务排上就返回，短任务可能在第一次检查前
+         * 就已经跑完，盯着「是否正在生成」会白等到超时。改成盯着「回复内容有没有变」。
          */
-        private suspend fun waitUntilSubAgentGenerating(
+        private suspend fun awaitSubAgentReply(
             session: ConversationSession,
             id: Uuid,
-        ) {
-            val deadline = System.currentTimeMillis() + SUB_AGENT_START_TIMEOUT_MS
-            while (!session.isGenerating) {
-                if (System.currentTimeMillis() > deadline) {
-                    error("子代理 $id 没有开始执行，检查它的模型与工具配置")
+            previousReply: String?,
+        ): String {
+            val deadline = System.currentTimeMillis() + SUB_AGENT_REPLY_TIMEOUT_MS
+            while (true) {
+                val current = lastAssistantText(session)
+                if (!session.isGenerating && current != null && current != previousReply) {
+                    return current
                 }
-                delay(50)
+                if (System.currentTimeMillis() > deadline) {
+                    error(
+                        "子代理 $id 在 ${SUB_AGENT_REPLY_TIMEOUT_MS / 1000} 秒内没有交回回复，" +
+                            "可能是模型或工具配置有问题；可以用 read_subagent 看它最后写了什么",
+                    )
+                }
+                delay(100)
             }
         }
 
@@ -413,16 +430,28 @@ class ChatService(
                         },
                     ),
                 )
-                // 子代理只为这一件事存在：结果已经交回主会话，立刻销毁，
-                // 不然每派一次就留一个会话在列表里，越积越多
-                if (cause == null) {
-                    runCatching { deleteConversation(child.id) }
-                        .onFailure { Log.w(TAG, "Failed to clean up sub-agent ${child.id}", it) }
-                }
+                // 不在这里删：子代理留给主 AI 自己调 close_subagent 关，
+                // 也方便点开回看；每轮结束会提醒它还有哪些没关
             }
         }
         // 主会话结束后不再删子代理会话：它们要能点开回看，
         // 列表里通过 parentConversationId 过滤掉，不会混进用户自己的对话
+        //
+        // 还有没关的就挂一条提醒给下一轮，一直提醒到 AI 自己调 close_subagent 关掉
+        if (cause == null && session.state.value.parentConversationId == null) {
+            val open = conversationRepo.getSubAgents(session.id)
+            if (open.isNotEmpty()) {
+                val names = open.joinToString("、") { it.title }
+                session.inbox.post(
+                    key = "subagent_open_reminder",
+                    notice = UIMessagePart.Notice(
+                        title = "还有 ${open.size} 个子代理没关",
+                        text = "你还开着这些子代理：$names。已经拿到结果就立刻调用 close_subagent 关掉；" +
+                            "不关会一直占额度，下一轮还会再提醒你。",
+                    ),
+                )
+            }
+        }
 
         // 取消只来自停止（已自行暂停）或删除，这里再暂停会盖掉停止后用户发送时恢复的队列
         if (cause != null && cause !is CancellationException) session.inbox.pause()
@@ -1923,6 +1952,3 @@ private fun UIMessage.endsWithExecutedTool(): Boolean =
 
 /** 等子代理回复的上限；超时把原因抛给模型，不让主会话一起卡死 */
 private const val SUB_AGENT_REPLY_TIMEOUT_MS = 5 * 60 * 1000L
-
-/** 等子代理真正开始执行的上限；超时说明它根本没跑起来 */
-private const val SUB_AGENT_START_TIMEOUT_MS = 20_000L

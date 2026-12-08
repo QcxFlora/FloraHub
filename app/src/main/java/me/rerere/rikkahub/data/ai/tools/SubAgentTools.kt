@@ -198,6 +198,35 @@ fun createSubAgentTools(host: SubAgentHost): List<Tool> = listOf(
             }
         },
     ),
+        Tool(
+            name = "close_subagent",
+            description = """
+                Close a sub-agent and free it. Call this as soon as you have what you needed from it.
+                Do not leave sub-agents open: each one holds a conversation and keeps costing tokens.
+                Closing stops any running generation and deletes the conversation.
+            """.trimIndent(),
+            parameters = {
+                InputSchema.Obj(
+                    properties = buildJsonObject {
+                        put("conversationId", buildJsonObject {
+                            put("type", "string")
+                            put("description", "Id returned by spawn_subagent or list_subagents")
+                        })
+                    },
+                    required = listOf("conversationId"),
+                )
+            },
+            execute = { args ->
+                val raw = args.string("conversationId")
+                val id = raw?.let { runCatching { Uuid.parse(it) }.getOrNull() }
+                if (id == null) {
+                    listOf(UIMessagePart.Text("Invalid conversationId: $raw"))
+                } else {
+                    host.close(id)
+                    listOf(UIMessagePart.Text("""{"closed":"$raw"}"""))
+                }
+            },
+        ),
 )
 
 private fun kotlinx.serialization.json.JsonElement.string(key: String): String? =
