@@ -1,7 +1,9 @@
 package me.rerere.rikkahub.data.web
 
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.Context
+import android.view.ViewGroup
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import kotlinx.coroutines.CompletableDeferred
@@ -28,7 +30,7 @@ import kotlin.coroutines.resumeWithException
  */
 object WebQuotaFetcher {
     private const val RENDER_DELAY_MS = 1_200L
-    private const val LOAD_TIMEOUT_MS = 20_000L
+    private const val LOAD_TIMEOUT_MS = 10_000L
     private const val RELOAD_AFTER_MS = 30_000L
 
     // 单页应用的余额是异步渲染的，页面加载完那一刻往往还没有内容，多试几次再判失败
@@ -48,11 +50,13 @@ object WebQuotaFetcher {
             "还没有标记余额文字：打开余额网页，长按显示余额的地方，再点「标记为余额」"
         }
         return withContext(Dispatchers.Main) {
-            val current = ensureSession(context.applicationContext, normalizeQuotaUrl(url))
+            // 不转 applicationContext：要拿 Activity 的窗口把 WebView 挂上去，否则某些机型不执行 JS
+            val current = ensureSession(context, normalizeQuotaUrl(url))
             if (!current.ready.isCompleted) {
                 val loaded = withTimeoutOrNull(LOAD_TIMEOUT_MS) { current.ready.await(); true } ?: false
                 if (!loaded) {
-                    error("打开余额网页超时（${LOAD_TIMEOUT_MS / 1000} 秒），检查网络，或先打开网页登录一次")
+                    // 有些页面 onPageFinished 迟迟不来，但内容其实已经渲染了，照样往下取值
+                    android.util.Log.w("QuotaWeb", "余额页没有在 ${LOAD_TIMEOUT_MS}ms 内报告加载完成，先尝试取值")
                 }
             }
             if (System.currentTimeMillis() - current.loadedAt > RELOAD_AFTER_MS) {
@@ -75,7 +79,10 @@ object WebQuotaFetcher {
     private fun ensureSession(context: Context, url: String): Session {
         val existing = session
         if (existing != null && existing.url == url) return existing
-        existing?.view?.destroy()
+        existing?.view?.let { view ->
+            (view.parent as? ViewGroup)?.removeView(view)
+            view.destroy()
+        }
         val view = WebView(context).apply {
             // 和标记页用同一套配置：UA、Cookie、混合内容必须一致，否则登录态和页面内容都对不上
             applyQuotaProfile()
@@ -86,6 +93,10 @@ object WebQuotaFetcher {
             }
             installPopupHandler(this)
         }
+        // 没挂到窗口上的 WebView 在部分机型上不会执行 JavaScript，
+        // evaluateJavascript 永远不回调，读余额就一直是「~」。挂一个 1x1 的透明视图给它
+        context.findActivity()?.window?.decorView
+            ?.let { decor -> (decor as? ViewGroup)?.addView(view, ViewGroup.LayoutParams(1, 1)) }
         val created = Session(view, url)
         session = created
         view.loadUrl(url)
@@ -122,6 +133,15 @@ object WebQuotaFetcher {
                 return true
             }
         }
+    }
+
+    private fun Context.findActivity(): Activity? {
+        var current: Context = this
+        while (current is android.content.ContextWrapper) {
+            if (current is Activity) return current
+            current = current.baseContext
+        }
+        return null
     }
 
     private fun markReady(current: Session) {
