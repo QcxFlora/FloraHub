@@ -439,17 +439,19 @@ class ChatService(
         //
         // 还有没关的就挂一条提醒给下一轮，一直提醒到 AI 自己调 close_subagent 关掉
         if (cause == null && session.state.value.parentConversationId == null) {
-            val open = conversationRepo.getSubAgents(session.id)
-            if (open.isNotEmpty()) {
-                val names = open.joinToString("、") { it.title }
-                session.inbox.post(
-                    key = "subagent_open_reminder",
-                    notice = UIMessagePart.Notice(
-                        title = "还有 ${open.size} 个子代理没关",
-                        text = "你还开着这些子代理：$names。已经拿到结果就立刻调用 close_subagent 关掉；" +
-                            "不关会一直占额度，下一轮还会再提醒你。",
-                    ),
-                )
+            appScope.launch {
+                val open = conversationRepo.getSubAgents(session.id)
+                if (open.isNotEmpty()) {
+                    val names = open.joinToString("、") { it.title }
+                    session.inbox.post(
+                        key = "subagent_open_reminder",
+                        notice = UIMessagePart.Notice(
+                            title = "还有 ${open.size} 个子代理没关",
+                            text = "你还开着这些子代理：$names。已经拿到结果就立刻调用 close_subagent 关掉；" +
+                                "不关会一直占额度，下一轮还会再提醒你。",
+                        ),
+                    )
+                }
             }
         }
 
