@@ -121,6 +121,8 @@ class ChatRequestFactory(
             conversationSystemPrompt = listOfNotNull(
                 conversation.customSystemPrompt?.takeIf { it.isNotBlank() },
                 APK_STAGING_GUIDE,
+                // 只有开启子代理时才提示：关着的时候工具本来也不在工具列表里
+                SUB_AGENT_GUIDE.takeIf { subAgentHost != null },
             ).joinToString("\n\n"),
             workspaceCwd = conversation.workspaceCwd,
             memories = if (assistant.enableMemory) memoryRepository.getFiles(assistant.memoryId) else emptyList(),
@@ -374,4 +376,17 @@ private const val APK_STAGING_GUIDE = """
 - 工作区根目录下的「APK」文件夹只放用户临时传给你的安装包。应用每次启动都会清空这个文件夹，里面的东西不会保留。
 - 要分析或修改这些安装包，先在工作区里新建一个项目文件夹（例如 `<包名>-项目`），把 APK 复制过去再动手。
 - 不要在 APK 文件夹里直接改文件，也不要把自己的产物写进去。
+"""
+
+/**
+ * 子代理开启时追加到系统提示。
+ *
+ * 只靠工具名和工具描述，模型几乎不会主动派活；这里把「什么情况该派」写成硬条件。
+ * 子代理看不到这段对话，所以还要提醒调用方把任务写完整。
+ */
+private const val SUB_AGENT_GUIDE = """
+子代理约定：
+- 你有 spawn_subagent，可以把会撑爆上下文的活派出去：大量读文件或搜索、扫很长的构建/测试日志、探索不熟悉的代码区域。
+- 单文件读取、一条短命令这种小事不要派，子代理同样消耗额度。
+- 子代理从空上下文开始，看不到这段对话。任务里必须写清目标、限制和你要它交回什么（结论、路径、数字）。
 """
