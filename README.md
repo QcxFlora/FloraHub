@@ -19,8 +19,8 @@ FloraHub 是 [RikkaHub](https://github.com/rikkahub/rikkahub) 的个人分支，
 
 AI 可以派子代理去跑长任务，子代理隶属于发起它的那条会话：
 
-- `spawn_subagent` 启动子代理并**等待其回复**后才返回，不会立刻把控制权交回主对话。
-- `send_subagent_message` 向已存在的子代理继续下指令。
+- `spawn_subagent` 启动子代理后立刻返回，子代理在后台执行；跑完后回复以通知形式送到主会话，不会把对话卡住。
+- `send_subagent_message` 向已存在的子代理继续下指令，同样是投递即返回。
 - `close_subagent` 关闭子代理，释放它占用的上下文。
 
 没有关闭的子代理会在每一轮对话中被提醒，避免任务被忘在半路。
