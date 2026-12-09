@@ -206,7 +206,7 @@ internal class AgentLoop(
     private val toolResultCache = mutableMapOf<String, List<UIMessagePart>>()
 
     private suspend fun executeWithCache(tool: UIMessagePart.Tool): List<UIMessagePart> {
-        val key = tool.toolName + "|" + tool.parameters
+        val key = tool.toolName + "|" + tool.input
         val cached = toolResultCache[key]
         if (cached != null) {
             return cached + UIMessagePart.Text(
