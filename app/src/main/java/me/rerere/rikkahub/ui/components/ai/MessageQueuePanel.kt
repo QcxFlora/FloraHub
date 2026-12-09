@@ -75,9 +75,12 @@ internal fun MessageQueuePanel(
                         TextButton(onClick = onResume) { Text(stringResource(R.string.chat_page_queue_resume)) }
                     }
                 }
+                // 只列真正待发送的用户消息。通知（QueuedNotice）是给模型看的，
+                // 它没有面向用户的正文，title 是空串，渲染出来就是一行空白。
+                val visibleItems = state.items.filterIsInstance<QueuedMessage>()
                 LazyColumn(modifier = Modifier.heightIn(max = 180.dp)) {
                     itemsIndexed(
-                        state.items,
+                        visibleItems,
                         key = { _, item -> item.id }) { index, item ->
                         // 通知不能编辑，删除就是不再发给模型
                         if (item is QueuedNotice) {
