@@ -28,6 +28,9 @@ import kotlin.time.Duration.Companion.days
 
 private const val TAG = "OcrTransformer"
 
+/** 图片描述存在 Image.metadata 的这个键上，随消息一起落库 */
+const val METADATA_KEY = "image_description"
+
 object OcrTransformer : InputMessageTransformer, KoinComponent {
     private val cache by lazy {
         val context = get<Context>()
@@ -83,7 +86,12 @@ object OcrTransformer : InputMessageTransformer, KoinComponent {
     }
 
     suspend fun performOcr(part: UIMessagePart.Image): String = runCatching {
-        // Check cache first
+        // 1. 消息里已经存过描述：直接用，历史里不再重复识别
+        part.metadata?.get(METADATA_KEY)?.jsonPrimitive?.contentOrNull
+            ?.takeIf { it.isNotBlank() }
+            ?.let { return it }
+
+        // 2. 文件缓存（换模型、换会话时的兜底）
         cache.get(part.url)?.let { cachedResult ->
             Log.i(TAG, "performOcr: Using cached result for ${part.url}")
             return cachedResult

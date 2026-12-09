@@ -100,6 +100,10 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 import kotlin.uuid.Uuid
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import me.rerere.ai.provider.Modality
+import me.rerere.rikkahub.data.ai.transformers.OcrTransformer
 
 private const val TAG = "ChatService"
 
@@ -1023,6 +1027,9 @@ class ChatService(
         var senderName = ""
         try {
             val settings = settingsStore.awaitLoaded()
+            // 图片描述固化：模型不支持图片时识别一次并写进消息，
+            // 之后历史复用存下来的描述；换模型会按新模型重新判断
+            ensureImageDescriptions(session, settings)
             // 清掉上一轮的建议；没法继续执行的工具调用发给模型会被拒绝，先去掉。
             // 重新生成时只清理要发给模型的节点，被重新生成的节点保持原样，旧回复留作分支
             val conversation = session.update { latest ->
@@ -1918,3 +1925,51 @@ private fun UIMessage.endsWithExecutedTool(): Boolean =
 
 /** 等子代理回复的上限；超时把原因抛给模型，不让主会话一起卡死 */
 private const val SUB_AGENT_REPLY_TIMEOUT_MS = 5 * 60 * 1000L
+
+    /**
+     * 把图片描述固化进消息。
+     *
+     * 只在当前模型不支持图片时做：识别一次，写进 Image.metadata 随消息落库，
+     * 之后历史里直接用存下来的描述，不再重复把原图送去识别。
+     * 换模型时这里会按新模型重新判断：支持图片直接用原图，不支持就复用已有描述。
+     */
+    private suspend fun ensureImageDescriptions(
+        session: ConversationSession,
+        settings: Settings,
+    ) {
+        val conversation = session.state.value
+        val model = conversation.modelId?.let { settings.findModelById(it) } ?: return
+        if (model.inputModalities.contains(Modality.IMAGE)) return
+
+        var changed = false
+        val nodes = conversation.messageNodes.map { node ->
+            val current = node.currentMessage
+            val newParts = current.parts.map { part ->
+                if (part !is UIMessagePart.Image || !part.url.startsWith("file:")) return@map part
+                val existing = part.metadata?.get(OcrTransformer.METADATA_KEY)
+                    ?.jsonPrimitive?.contentOrNull
+                if (!existing.isNullOrBlank()) return@map part
+                val description = OcrTransformer.performOcr(part)
+                changed = true
+                part.copy(
+                    metadata = buildJsonObject {
+                        part.metadata?.forEach { (key, value) -> put(key, value) }
+                        put(OcrTransformer.METADATA_KEY, description)
+                    },
+                )
+            }
+            if (newParts == current.parts) {
+                node
+            } else {
+                node.copy(
+                    messages = node.messages.mapIndexed { index, message ->
+                        if (index == node.selectIndex) message.copy(parts = newParts) else message
+                    },
+                )
+            }
+        }
+        if (changed) {
+            session.update { it.copy(messageNodes = nodes) }
+            session.flush()
+        }
+    }
