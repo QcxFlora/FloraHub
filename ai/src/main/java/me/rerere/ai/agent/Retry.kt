@@ -96,6 +96,6 @@ private fun isRateLimited(error: Throwable): Boolean {
         text.contains("并发")
 }
 
-/** 限流时的重试上限与间隔：约 90 秒内快速重试 60 次 */
-private const val RATE_LIMIT_MAX_RETRIES = 60
-private const val RATE_LIMIT_RETRY_DELAY_MS = 1_500L
+/** 限流时的重试上限与间隔：0.1 秒一发，最多 600 次，约 60 秒窗口 */
+private const val RATE_LIMIT_MAX_RETRIES = 600
+private const val RATE_LIMIT_RETRY_DELAY_MS = 100L
