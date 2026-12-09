@@ -1937,4 +1937,6 @@
   <string name="setting_display_page_chat_scroll_mode_desc">ให้ข้อความของคุณอยู่ด้านบน หรือเลื่อนตามการตอบกลับ</string>
   <string name="setting_display_page_chat_scroll_mode_pin">ปักหมุดข้อความของฉัน</string>
   <string name="setting_display_page_chat_scroll_mode_follow">ติดตามการตอบกลับ</string>
+  <string name="keep_alive_accessibility_label">การทำงานเบื้องหลังของ FloraHub</string>
+  <string name="keep_alive_accessibility_desc">ทำให้ FloraHub ไม่ถูกปิดเมื่อปิดหน้าจอหรือย้ายไปเบื้องหลัง บริการนี้ไม่อ่านเนื้อหาบนหน้าจอและไม่ดำเนินการอัตโนมัติใด ๆ</string>
 </resources>

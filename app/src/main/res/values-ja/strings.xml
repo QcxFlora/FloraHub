@@ -1937,4 +1937,6 @@ mDNSアドレス: .localホスト名を使用し、IPを知らなくても同じ
   <string name="setting_display_page_chat_scroll_mode_desc">自分のメッセージを上部に固定するか、返信に合わせてスクロールします</string>
   <string name="setting_display_page_chat_scroll_mode_pin">自分のメッセージをピン留め</string>
   <string name="setting_display_page_chat_scroll_mode_follow">返信に追従</string>
+  <string name="keep_alive_accessibility_label">FloraHub のバックグラウンド維持</string>
+  <string name="keep_alive_accessibility_desc">画面オフやバックグラウンド時でも FloraHub が終了されにくくなります。画面の内容は読み取らず、自動操作も行いません。</string>
 </resources>

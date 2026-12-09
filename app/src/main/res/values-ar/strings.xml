@@ -1935,4 +1935,6 @@
   <string name="setting_display_page_chat_scroll_mode_desc">أبقِ رسالتك في الأعلى، أو تابع الرد بالتمرير</string>
   <string name="setting_display_page_chat_scroll_mode_pin">تثبيت رسالتي</string>
   <string name="setting_display_page_chat_scroll_mode_follow">متابعة الرد</string>
+  <string name="keep_alive_accessibility_label">استمرار عمل FloraHub في الخلفية</string>
+  <string name="keep_alive_accessibility_desc">يجعل FloraHub أقل عرضة للإيقاف عند إطفاء الشاشة أو الانتقال إلى الخلفية. لا تقرأ هذه الخدمة محتوى الشاشة ولا تنفذ أي إجراءات تلقائية.</string>
 </resources>

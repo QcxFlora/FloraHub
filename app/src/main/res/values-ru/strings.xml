@@ -1937,4 +1937,6 @@
   <string name="setting_display_page_chat_scroll_mode_desc">Оставляйте сообщение вверху или прокручивайте вместе с ответом</string>
   <string name="setting_display_page_chat_scroll_mode_pin">Закрепить моё сообщение</string>
   <string name="setting_display_page_chat_scroll_mode_follow">Следовать за ответом</string>
+  <string name="keep_alive_accessibility_label">Фоновая работа FloraHub</string>
+  <string name="keep_alive_accessibility_desc">Не даёт системе выгрузить FloraHub при выключенном экране и в фоне. Служба не читает содержимое экрана и не выполняет автоматических действий.</string>
 </resources>

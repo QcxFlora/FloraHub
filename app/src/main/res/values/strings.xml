@@ -1938,6 +1938,6 @@
   <string name="setting_display_page_chat_scroll_mode_pin">Pin my message</string>
   <string name="setting_display_page_chat_scroll_mode_follow">Follow reply</string>
     <!-- 保活用无障碍服务 -->
-    <string name="keep_alive_accessibility_label">FloraHub 后台保活</string>
-    <string name="keep_alive_accessibility_desc">让 FloraHub 在熄屏和切到后台时不容易被系统回收。本服务不读取屏幕内容，也不做任何自动化操作。</string>
+    <string name="keep_alive_accessibility_label">FloraHub background keep-alive</string>
+    <string name="keep_alive_accessibility_desc">Keeps FloraHub running when the screen is off or the app is in the background. This service does not read screen content and performs no automation.</string>
 </resources>

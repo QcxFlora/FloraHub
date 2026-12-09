@@ -1935,4 +1935,6 @@
   <string name="setting_display_page_chat_scroll_mode_desc">讓您的訊息保持在頂端，或隨回覆一起捲動</string>
   <string name="setting_display_page_chat_scroll_mode_pin">釘選我的訊息</string>
   <string name="setting_display_page_chat_scroll_mode_follow">跟隨回覆</string>
+  <string name="keep_alive_accessibility_label">FloraHub 背景保活</string>
+  <string name="keep_alive_accessibility_desc">讓 FloraHub 在關閉螢幕和切到背景時不容易被系統回收。本服務不讀取螢幕內容，也不做任何自動化操作。</string>
 </resources>
