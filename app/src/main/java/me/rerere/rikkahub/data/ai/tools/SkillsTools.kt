@@ -18,7 +18,9 @@ fun createSkillTools(
     enabledSkills: Set<String>,
     allSkills: List<SkillMetadata>,
 ): List<Tool> {
-    val available = allSkills.filter { it.name in enabledSkills }
+    // 内置技能始终可用：它们是软件自带的规范（工具安装位置、密钥存放），
+    // 要求用户逐个去设置里开启，等于默认不生效
+    val available = allSkills.filter { it.name in enabledSkills || it.builtin }
     if (available.isEmpty()) return emptyList()
 
     return listOf(
