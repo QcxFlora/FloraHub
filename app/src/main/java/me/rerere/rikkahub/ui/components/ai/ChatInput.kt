@@ -415,7 +415,6 @@ fun ChatInput(
                             SendButton(
                                 loading = loading,
                                 streaming = streaming,
-                                empty = state.isEmpty(),
                                 onClick = { sendMessage() },
                                 onLongClick = { sendMessageWithoutAnswer() },
                             )
@@ -437,20 +436,14 @@ fun ChatInput(
 private fun SendButton(
     loading: Boolean,
     streaming: Boolean,
-    empty: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // 发送键只管发送：停止交给输入框右下角的暂停按钮，这里不再变成取消键
-    val containerColor = when {
-        empty -> MaterialTheme.colorScheme.surfaceContainerHigh
-        else -> MaterialTheme.colorScheme.primary
-    }
-    val contentColor = when {
-        empty -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-        else -> MaterialTheme.colorScheme.onPrimary
-    }
+    // 发送键常亮：取消/停止已经移到暂停按钮，它不再承担状态指示，
+    // 再按输入是否为空变灰只会让人以为「点了没反应」
+    val containerColor = MaterialTheme.colorScheme.primary
+    val contentColor = MaterialTheme.colorScheme.onPrimary
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
@@ -458,7 +451,7 @@ private fun SendButton(
             .testTag("chat_send_button")
             .clip(CircleShape)
             .combinedClickable(
-                enabled = !empty,
+                enabled = true,
                 onClick = onClick,
                 onLongClick = onLongClick,
             )
