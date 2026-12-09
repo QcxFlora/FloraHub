@@ -327,7 +327,10 @@ class AgentLoopTest {
 
         val message = runToEnd(request(tools = tools)).finished().message
 
-        assertEquals(2, runs)
+        // 同名同参数的重复调用会复用第一次的结果，不再实际执行第二次。
+        // 这是防死循环的手段：模型每轮都会生成新的 toolCallId，
+        // 光靠 isExecuted 挡不住跨轮重复，会被同一批 ls/read 拖死。
+        assertEquals(1, runs)
         assertTrue(message.getTools().all { it.isExecuted })
     }
 
