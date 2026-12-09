@@ -20,6 +20,7 @@ import me.rerere.hugeicons.stroke.Notification01
 import me.rerere.hugeicons.stroke.PaintBoard
 import me.rerere.hugeicons.stroke.Settings03
 import me.rerere.hugeicons.stroke.Sun01
+import me.rerere.hugeicons.stroke.Wrench01
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.Screen
 import me.rerere.rikkahub.ui.components.nav.BackButton
@@ -59,6 +60,12 @@ fun SettingPreferencesPage() {
                 val containerColor = MaterialTheme.colorScheme.primaryContainer
                 val contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                 CardGroup {
+                    item(
+                        onClick = { navController.navigate(Screen.SettingPreferencesCommon) },
+                        leadingContent = { CardGroupIcon(HugeIcons.Wrench01, containerColor = containerColor, contentColor = contentColor) },
+                        headlineContent = { Text(stringResource(R.string.setting_page_preferences_common)) },
+                        supportingContent = { Text(stringResource(R.string.setting_page_preferences_common_desc)) },
+                    )
                     item(
                         onClick = { navController.navigate(Screen.SettingPreferencesTheme) },
                         leadingContent = { CardGroupIcon(HugeIcons.Sun01, containerColor = containerColor, contentColor = contentColor) },

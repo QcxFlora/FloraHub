@@ -468,7 +468,10 @@ class RouteActivity : ComponentActivity() {
                                 SettingPreferencesNotificationPage()
                             }
 
-                            entry<Screen.SettingPreferencesGeneral> {
+                            entry<Screen.SettingPreferencesCommon> {
+                            SettingPreferencesCommonPage()
+                        }
+                        entry<Screen.SettingPreferencesGeneral> {
                                 SettingPreferencesGeneralPage()
                             }
 
@@ -738,6 +741,8 @@ sealed interface Screen : NavKey {
     data object SettingPreferencesNotification : Screen
 
     @Serializable
+    data object SettingPreferencesCommon : Screen
+
     data object SettingPreferencesGeneral : Screen
 
     @Serializable
