@@ -25,6 +25,8 @@ import org.koin.core.component.KoinComponent
 import org.koin.core.component.get
 import java.io.File
 import kotlin.time.Duration.Companion.days
+import me.rerere.ai.agent.RetryPolicy
+import me.rerere.ai.agent.withRetry
 
 private const val TAG = "OcrTransformer"
 
@@ -85,7 +87,7 @@ object OcrTransformer : InputMessageTransformer, KoinComponent {
         }
     }
 
-    suspend fun performOcr(part: UIMessagePart.Image): String = runCatching {
+    suspend fun performOcr(part: UIMessagePart.Image): String {
         // 1. 消息里已经存过描述：直接用，历史里不再重复识别
         part.metadata?.get(METADATA_KEY)?.jsonPrimitive?.contentOrNull
             ?.takeIf { it.isNotBlank() }
@@ -98,34 +100,41 @@ object OcrTransformer : InputMessageTransformer, KoinComponent {
         }
 
         val settings = get<SettingsStore>().settingsFlow.value
-        val model = settings.findModelById(settings.ocrModelId) ?: return "[Image]"
-        val providerSetting = model.findProvider(settings.providers) ?: return "[Image]"
+        val model = settings.findModelById(settings.ocrModelId)
+            ?: error("没有配置图片识别模型，无法识别这张图")
+        val providerSetting = model.findProvider(settings.providers)
+            ?: error("图片识别模型没有可用的提供方")
         val provider = get<UsageRecorder>().wrap(
             get<ProviderManager>().getProviderByType(providerSetting),
             UsageTag(UsageSource.OCR),
         )
-        val result = provider.generateText(
-            providerSetting = providerSetting,
-            messages = listOf(
-                UIMessage.system(settings.ocrPrompt),
-                UIMessage(
-                    role = MessageRole.USER,
-                    parts = listOf(UIMessagePart.Image(part.url))
-                )
-            ),
-            params = TextGenerationParams(
-                model = model,
-                customHeaders = model.customHeaders,
-                customBody = model.customBodies,
-            ),
-        )
+
+        // 和主请求走同一套重试：免费模型限流时自动退避，不会一句话失败就把错误当描述
+        val result = withRetry(RetryPolicy.NETWORK) {
+            provider.generateText(
+                providerSetting = providerSetting,
+                messages = listOf(
+                    UIMessage.system(settings.ocrPrompt),
+                    UIMessage(
+                        role = MessageRole.USER,
+                        parts = listOf(UIMessagePart.Image(part.url)),
+                    ),
+                ),
+                params = TextGenerationParams(
+                    model = model,
+                    customHeaders = model.customHeaders,
+                    customBody = model.customBodies,
+                ),
+            )
+        }
+
         val content = result.message.toText().trim()
-        // 免费模型限流时会把「访问量过大」「稍后再试」这类话当正文返回。
-        // 直接存下来的话，模型以后"看到"的图片内容就是这句错误提示。
+        // 免费模型限流时会把「访问量过大」这类话当正文返回，那不是描述
         if (content.isBlank() || looksLikeServiceError(content)) {
             error("图片识别失败，返回内容不是描述：$content")
         }
         Log.i(TAG, "performOcr: ${content.length} chars")
+
         val ocrResult = """
             <image_file_ocr>
                $content
@@ -133,12 +142,10 @@ object OcrTransformer : InputMessageTransformer, KoinComponent {
             * The image_file_ocr tag contains a description of an image that the user uploaded to you, not the user's prompt.
         """.trimIndent()
 
-        // Cache the result
         cache.put(part.url, ocrResult)
         return ocrResult
-    }.getOrElse {
-        "[ERROR, OCR failed: $it]"
     }
+
 }
 
 /** 判断识别结果其实是服务端错误话术，而不是真正的图片描述 */
