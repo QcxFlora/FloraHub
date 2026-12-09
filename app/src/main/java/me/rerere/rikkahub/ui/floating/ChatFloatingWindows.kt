@@ -60,6 +60,7 @@ import me.rerere.rikkahub.service.ChatService
 import me.rerere.rikkahub.service.InboxState
 import me.rerere.rikkahub.ui.theme.RikkahubTheme
 import kotlin.uuid.Uuid
+import android.provider.Settings
 
 private const val TAG = "ChatFloatingWindows"
 private const val BUBBLE_TAG = "chat_floating_bubble"
@@ -148,15 +149,22 @@ class ChatFloatingWindows(
     }
 
     private fun render(expanded: Boolean?) {
-        // 后台弹不出权限申请页，没有权限就不显示
-        if (expanded == null || !FxPermission.isGranted(context)) {
+        // 用系统 API 判断权限，不用库内实现：库里的判断在 Android 14+ 上可能误报，
+        // 误报成「有权限」时 addView 会抛 BadTokenException，直接闪退。
+        if (expanded == null || !Settings.canDrawOverlays(context)) {
             bubble?.cancel()
             panel?.cancel()
             bubble = null
             panel = null
             return
         }
-        val bubble = bubble ?: installBubble().also { bubble = it }
+        // 窗口创建本身也可能失败（ROM 限制、令牌失效），失败只记录，不让进程崩
+        val bubble = try {
+            bubble ?: installBubble().also { this.bubble = it }
+        } catch (e: Exception) {
+            Log.e(TAG, "创建悬浮气泡失败", e)
+            return
+        }
         if (expanded) {
             bubble.hide()
             (panel ?: installPanel().also { panel = it }).show()
