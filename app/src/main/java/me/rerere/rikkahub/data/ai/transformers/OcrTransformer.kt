@@ -119,7 +119,12 @@ object OcrTransformer : InputMessageTransformer, KoinComponent {
                 customBody = model.customBodies,
             ),
         )
-        val content = result.message.toText().ifBlank { "[ERROR, OCR failed]" }
+        val content = result.message.toText().trim()
+        // 免费模型限流时会把「访问量过大」「稍后再试」这类话当正文返回。
+        // 直接存下来的话，模型以后"看到"的图片内容就是这句错误提示。
+        if (content.isBlank() || looksLikeServiceError(content)) {
+            error("图片识别失败，返回内容不是描述：$content")
+        }
         Log.i(TAG, "performOcr: ${content.length} chars")
         val ocrResult = """
             <image_file_ocr>
@@ -134,4 +139,19 @@ object OcrTransformer : InputMessageTransformer, KoinComponent {
     }.getOrElse {
         "[ERROR, OCR failed: $it]"
     }
+}
+
+/** 判断识别结果其实是服务端错误话术，而不是真正的图片描述 */
+private fun looksLikeServiceError(text: String): Boolean {
+    val lower = text.lowercase()
+    return lower.contains("访问量") ||
+        lower.contains("请求过于频繁") ||
+        lower.contains("服务繁忙") ||
+        lower.contains("稍后重试") ||
+        lower.contains("rate limit") ||
+        lower.contains("too many requests") ||
+        lower.contains("429") ||
+        lower.contains("overloaded") ||
+        lower.contains("current period") ||
+        (lower.length < 40 && (lower.contains("error") || lower.contains("failed")))
 }

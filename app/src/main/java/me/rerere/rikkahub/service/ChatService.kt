@@ -1949,7 +1949,12 @@ private const val SUB_AGENT_REPLY_TIMEOUT_MS = 5 * 60 * 1000L
                 val existing = part.metadata?.get(OcrTransformer.METADATA_KEY)
                     ?.jsonPrimitive?.contentOrNull
                 if (!existing.isNullOrBlank()) return@map part
-                val description = OcrTransformer.performOcr(part)
+                // 识别失败就不写入：宁可不带描述，也不能把「访问量过大」这类
+                // 错误话术存成图片内容，否则模型以后一直"看到"的是那句话
+                val description = runCatching { OcrTransformer.performOcr(part) }
+                    .getOrNull()
+                    ?.takeIf { it.isNotBlank() }
+                    ?: return@map part
                 changed = true
                 part.copy(
                     metadata = buildJsonObject {
