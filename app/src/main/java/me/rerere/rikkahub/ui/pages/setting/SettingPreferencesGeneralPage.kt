@@ -164,10 +164,6 @@ fun SettingPreferencesGeneralPage(vm: SettingVM = koinViewModel()) {
                 }
             }
 
-            item {
-                CardGroup {
-                    // 无障碍服务没法用开关直接开，只能引导去系统设置
-                    formItem(
 
             item {
                 CardGroup {
