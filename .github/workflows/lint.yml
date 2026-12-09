@@ -10,6 +10,7 @@ on:
     paths:
       - '**/*.kt'
       - '**/*.kts'
+      - 'app/src/main/res/**'
       - 'gradle/libs.versions.toml'
       - '.github/workflows/lint.yml'
 
