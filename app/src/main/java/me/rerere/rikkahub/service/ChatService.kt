@@ -391,30 +391,13 @@ class ChatService(
                 // 也方便点开回看；每轮结束会提醒它还有哪些没关
             }
         }
-        // 主会话结束后不再删子代理会话：它们要能点开回看，
-        // 列表里通过 parentConversationId 过滤掉，不会混进用户自己的对话
+        // 主会话结束后不删子代理会话：它们要能点开回看，
+        // 列表里通过 parentConversationId 过滤掉，不会混进用户自己的对话。
         //
-        // 还有没关的就挂一条提醒给下一轮，一直提醒到 AI 自己调 close_subagent 关掉
-        if (cause == null && session.state.value.parentConversationId == null) {
-            appScope.launch {
-                val open = conversationRepo.getSubAgents(session.id)
-                // 提醒最多两次：每轮都注入等于每轮都在激活模型去处理它，
-                // 反而会让它反复解释「我会关」，形成复读
-                val reminders = subAgentReminderCount.getOrDefault(session.id, 0)
-                if (open.isNotEmpty() && reminders < 2) {
-                    subAgentReminderCount[session.id] = reminders + 1
-                    val names = open.joinToString("、") { it.title }
-                    session.inbox.post(
-                        key = "subagent_open_reminder",
-                        notice = UIMessagePart.Notice(
-                            title = "还有 ${open.size} 个子代理没关",
-                            text = "不用了就调用 close_subagent 关掉：$names；还要用就忽略这条，继续手头的事。",
-                        ),
-                    )
-                }
-            }
-        }
-
+        // 这里不要再往 inbox 塞「还有子代理没关」的提醒：
+        // 那段逻辑每轮结束都 post 一条，sendQueuedNotices 看到队列非空就再起一轮，
+        // 于是自己喂自己无限循环，主 AI 被反复激活、只说空话，
+        // 真正的「子代理完成」通知反而一直排在队列里发不出去。
         // 取消只来自停止（已自行暂停）或删除，这里再暂停会盖掉停止后用户发送时恢复的队列
         if (cause != null && cause !is CancellationException) session.inbox.pause()
         if (session.state.value.isAwaitingToolApproval) {
@@ -1911,9 +1894,6 @@ class ChatService(
 // 一批工具按顺序执行，最后一个有了结果就是都执行完了；模型开始回复后末尾是新内容，不再成立
 private fun UIMessage.endsWithExecutedTool(): Boolean =
     (parts.lastOrNull() as? UIMessagePart.Tool)?.isExecuted == true
-
-/** 每个主会话已经为「未关子代理」提醒过几次，超过上限就不再注入 */
-private val subAgentReminderCount = java.util.concurrent.ConcurrentHashMap<Uuid, Int>()
 
 /** 等子代理回复的上限；超时把原因抛给模型，不让主会话一起卡死 */
 private const val SUB_AGENT_REPLY_TIMEOUT_MS = 5 * 60 * 1000L
