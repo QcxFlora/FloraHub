@@ -682,7 +682,10 @@ class ChatService(
             // 已经提交到后台的任务不在这条 job 里，继续跑，结束时照常通知。
             session.getJob()?.takeIf { it.isActive }?.cancel()
             // 没有排队的用户输入时，新消息就是用户要继续的意思；等待中的通知跟着这一轮发出
-            if (session.inbox.state.value.messages.isEmpty()) session.inbox.resume()
+            // 用户主动发消息就是要继续：无条件恢复队列。
+            // 原来是「队列为空才恢复」，而一次错误后队列里恰恰堆着发不出去的通知，
+            // 于是永远不恢复，通知永久排队，发消息还会被上面的 check 拦住。
+            session.inbox.resume()
             session.inbox.enqueue(content, answer)
             dispatchInbox(conversationId)
         }
@@ -694,9 +697,6 @@ class ChatService(
         val reply = CompletableDeferred<String?>()
         synchronized(session) {
             check(text.isNotBlank()) { context.getString(R.string.chat_page_voice_empty) }
-            check(!session.inbox.state.value.paused || session.inbox.state.value.messages.isEmpty()) {
-                context.getString(R.string.chat_page_voice_resume_queue)
-            }
             check(!session.state.value.isAwaitingToolApproval) {
                 context.getString(R.string.chat_page_voice_tools_before_resume)
             }
