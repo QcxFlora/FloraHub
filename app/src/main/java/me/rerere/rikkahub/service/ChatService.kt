@@ -842,11 +842,18 @@ class ChatService(
                 // 通知不单独成节点：这一轮开始时由 pendingParts 注进上一条助手消息，
                 // 模型接着上一条回复写，界面不会多出一个任务节点，历史里也不会留下
                 runTurn(session)
+                // 兜底出队：runTurn 里靠 takePendingParts 消费通知，
+                // 但它可能因为审批、生成失败等原因没走到注入环节。
+                // 通知留在队列里会让 takeNext 一直判定「有通知」，
+                // 下一轮又起一轮又走不到，形成永远发不出去的空转。
+                session.inbox.takeNotices()
                 _generationDoneFlow.emit(conversationId)
             } catch (e: NotFoundException) {
                 Log.w(TAG, "sendQueuedNotices: conversation $conversationId not found, dropping notices")
                 session.inbox.takeNotices()
             } catch (e: Exception) {
+                // 失败也要出队，否则同一条通知会被反复重试
+                session.inbox.takeNotices()
                 reportFailure(session, e, R.string.error_title_generation)
             }
         }
