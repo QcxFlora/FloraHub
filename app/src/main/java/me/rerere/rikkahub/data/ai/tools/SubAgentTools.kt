@@ -104,9 +104,42 @@ fun createSubAgentTools(host: SubAgentHost): List<Tool> = listOf(
             val task = params.string("task") ?: error("task is required")
             val title = params.string("title").orEmpty()
             val summary = host.spawn(task, title)
-            // spawn 会等到子代理交回第一轮结果，所以这里把回复一起给模型，
-            // 免得它以为「派出去了」就算完成
-            listOf(UIMessagePart.Text(summary.toJson(includeReply = true).toString()))
+            // 异步：这里只有会话 id，子代理的结果稍后以通知形式送达
+            listOf(UIMessagePart.Text(summary.toJson(includeReply = false).toString()))
+        },
+    ),
+    Tool(
+        name = "spawn_reviewer",
+        description = """
+            Spawn a reviewer sub-agent to audit code written by another sub-agent.
+
+            Use it only when more than one sub-agent worked on the task; if a single sub-agent
+            did the work, review its output yourself instead.
+
+            The reviewer only reads and reports: it returns a problem list and never edits files.
+            Pass the files or the change to inspect, and optionally what to focus on.
+        """.trimIndent(),
+        systemPrompt = { _, _ -> SUB_AGENT_SYSTEM_PROMPT },
+        parameters = {
+            InputSchema.Obj(
+                properties = buildJsonObject {
+                    put("target", buildJsonObject {
+                        put("type", "string")
+                        put("description", "What to review: file paths, the module, or the change")
+                    })
+                    put("focus", buildJsonObject {
+                        put("type", "string")
+                        put("description", "Optional: what to look at specifically, e.g. error handling or concurrency")
+                    })
+                },
+                required = listOf("target"),
+            )
+        },
+        execute = {
+            val params = it.jsonObject
+            val target = params.string("target") ?: error("target is required")
+            val summary = host.spawnReviewer(target, params.string("focus"))
+            listOf(UIMessagePart.Text(summary.toJson(includeReply = false).toString()))
         },
     ),
     Tool(

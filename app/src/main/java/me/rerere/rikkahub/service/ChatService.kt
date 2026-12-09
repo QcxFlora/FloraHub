@@ -300,6 +300,25 @@ class ChatService(
             )
         }
 
+        override suspend fun spawnReviewer(target: String, focus: String?): SubAgentSummary {
+            val task = buildString {
+                appendLine("你是代码审核员。只读代码，不修改任何文件。")
+                appendLine()
+                appendLine("审查对象：$target")
+                if (!focus.isNullOrBlank()) appendLine("重点关注：$focus")
+                appendLine()
+                appendLine("逐项检查：")
+                appendLine("- 逻辑错误、边界条件、资源释放")
+                appendLine("- 与周围代码的约定是否一致（命名、错误处理、日志）")
+                appendLine("- 是否存在占位实现、空捕获、静默降级、硬编码返回值")
+                appendLine("- 有没有漏掉的错误处理")
+                appendLine()
+                appendLine("输出问题清单，每条写「文件:行 — 问题 — 建议」。没有问题就明确说「未发现问题」。")
+                appendLine("不要修改文件，不要贴补丁。")
+            }
+            return spawn(task = task, title = "审核：${target.take(24)}")
+        }
+
         override suspend fun list(): List<SubAgentSummary> =
             conversationRepo.getSubAgents(parentId).map { it.toSubAgentSummary() }
 

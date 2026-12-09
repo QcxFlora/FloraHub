@@ -26,6 +26,14 @@ interface SubAgentHost {
      */
     suspend fun spawn(task: String, title: String): SubAgentSummary
 
+    /**
+     * 派一个审核员子代理去审代码。
+     *
+     * 和 [spawn] 分开：审核员只读只评，交回问题清单，不改文件。
+     * 多个子代理协作时用它做第三方复查。
+     */
+    suspend fun spawnReviewer(target: String, focus: String?): SubAgentSummary
+
     /** 当前主会话拉起的全部子代理，按创建时间排序 */
     suspend fun list(): List<SubAgentSummary>
 
@@ -40,10 +48,10 @@ interface SubAgentHost {
     suspend fun close(id: Uuid)
 
     /**
-     * 给子代理发一条消息并等它回复。
+     * 给子代理发一条消息，不等它回复。
      *
-     * 和用户在主对话里发消息一样：子代理跑一轮，回复文本直接返回给调用方。
-     * 如果它正在执行，先等当前这一轮结束再发，避免两条消息抢同一轮。
+     * 阻塞式工具调用会把整个对话卡住（用户发消息时还会把工具一起取消），
+     * 所以这里只负责投递；子代理的回复会作为通知送到主会话。
      */
     suspend fun sendMessage(id: Uuid, message: String): String
 }
