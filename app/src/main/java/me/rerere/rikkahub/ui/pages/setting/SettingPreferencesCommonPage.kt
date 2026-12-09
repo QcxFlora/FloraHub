@@ -59,10 +59,11 @@ fun SettingPreferencesCommonPage() {
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item {
+                // 保活没有本地开关：授予无障碍权限就保活，撤销就停止。
+                // 这一项只显示状态，开关动作全部交给系统设置。
+                // 注意：CardGroup 的 content 不是 Composable lambda，状态必须在它外面取。
+                val keepAliveEnabled = rememberAccessibilityServiceEnabled()
                 CardGroup {
-                    // 保活没有本地开关：授予无障碍权限就保活，撤销就停止。
-                    // 这一项只显示状态，开关动作全部交给系统设置。
-                    val keepAliveEnabled = rememberAccessibilityServiceEnabled()
                     item(
                         onClick = {
                             context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))

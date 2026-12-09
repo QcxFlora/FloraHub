@@ -114,6 +114,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.buildJsonObject
 import me.rerere.rikkahub.data.ai.transformers.OcrTransformer
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 @Composable
 fun ChatMessage(
@@ -219,7 +221,7 @@ fun ChatMessage(
                                 part.copy(
                                     metadata = buildJsonObject {
                                         part.metadata?.forEach { (key, value) -> put(key, value) }
-                                        put(METADATA_KEY, text)
+                                        put(METADATA_KEY, JsonPrimitive(text))
                                     },
                                 )
                             } else {

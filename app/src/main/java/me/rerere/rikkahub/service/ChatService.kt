@@ -106,6 +106,8 @@ import me.rerere.ai.provider.Modality
 import me.rerere.rikkahub.data.ai.transformers.OcrTransformer
 import me.rerere.rikkahub.data.ai.transformers.METADATA_KEY
 import me.rerere.rikkahub.data.datastore.findModelById
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 private const val TAG = "ChatService"
 
@@ -1940,7 +1942,7 @@ private const val SUB_AGENT_REPLY_TIMEOUT_MS = 5 * 60 * 1000L
         settings: Settings,
     ) {
         val conversation = session.state.value
-        val model = conversation.modelId?.let { settings.findModelById(it) } ?: return
+        val model = conversation.chatModelId?.let { settings.findModelById(it) } ?: return
         if (model.inputModalities.contains(Modality.IMAGE)) return
 
         var changed = false
@@ -1961,7 +1963,7 @@ private const val SUB_AGENT_REPLY_TIMEOUT_MS = 5 * 60 * 1000L
                 part.copy(
                     metadata = buildJsonObject {
                         part.metadata?.forEach { (key, value) -> put(key, value) }
-                        put(METADATA_KEY, description)
+                        put(METADATA_KEY, JsonPrimitive(description))
                     },
                 )
             }
