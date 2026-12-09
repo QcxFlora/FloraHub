@@ -276,6 +276,9 @@ class ChatRequestFactory(
                     append(SUB_AGENT_EXECUTOR_RULE)
                 }
 
+                appendLine()
+                append(SECRET_HYGIENE_RULE)
+
                 // 工作区与子代理的硬规则追加在用户提示之后，不覆盖用户自己的设置
                 appendLine()
                 append(APK_STAGING_GUIDE)
@@ -453,6 +456,14 @@ private const val SUB_AGENT_URGENT = """
    审核发现的问题，退回给执行者修，或者你自己修。
 
 不要派：需要与你正在改的同一批文件保持一致的多点修改、需要你拍板的架构决策。
+"""
+
+/** 凭据安全：放在系统提示里，防止模型把 token 写进会被看见的地方 */
+private const val SECRET_HYGIENE_RULE = """
+凭据安全（硬规则）：
+- 永远不要把 token、密码、密钥写进 git remote URL、命令行参数、代码、日志或配置文件。
+- 需要认证时，从环境变量或权限受控的本地文件读取，不要在输出里回显它的值。
+- 看到仓库配置、脚本或日志里出现明文凭据，先提示用户轮换，再继续手上的事。
 """
 
 /** 追加在子代理系统提示末尾：说明它此刻的身份与权限边界 */
