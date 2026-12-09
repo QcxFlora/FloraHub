@@ -313,9 +313,11 @@ class ConversationSession(
             delay(IDLE_TIMEOUT_MS)
             if (refCount.get() <= 0 && !isGenerating) {
                 // 回收前把只改了内存的内容落库；落库失败就留在内存里，等下次释放引用或生成结束时再检查。
-                // 还没落过库的会话不在这里新建：只打开过、没发过消息的新会话不该留下记录
+                // 判据是「内存里有没有消息」，不能只看「是否落过库」：
+                // 新会话干完活时可能一次都没写过库，若跳过 flush，实例一丢这段内容就永久消失。
+                // 空会话（打开过没发消息）依然不落库，避免留下空记录。
                 try {
-                    if (existsInDatabase) flush()
+                    if (existsInDatabase || state.value.messageNodes.isNotEmpty()) flush()
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
