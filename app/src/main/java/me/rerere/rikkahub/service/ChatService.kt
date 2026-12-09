@@ -104,6 +104,8 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import me.rerere.ai.provider.Modality
 import me.rerere.rikkahub.data.ai.transformers.OcrTransformer
+import me.rerere.rikkahub.data.ai.transformers.METADATA_KEY
+import me.rerere.rikkahub.data.datastore.findModelById
 
 private const val TAG = "ChatService"
 
@@ -1946,7 +1948,7 @@ private const val SUB_AGENT_REPLY_TIMEOUT_MS = 5 * 60 * 1000L
             val current = node.currentMessage
             val newParts = current.parts.map { part ->
                 if (part !is UIMessagePart.Image || !part.url.startsWith("file:")) return@map part
-                val existing = part.metadata?.get(OcrTransformer.METADATA_KEY)
+                val existing = part.metadata?.get(METADATA_KEY)
                     ?.jsonPrimitive?.contentOrNull
                 if (!existing.isNullOrBlank()) return@map part
                 // 识别失败就不写入：宁可不带描述，也不能把「访问量过大」这类
@@ -1959,7 +1961,7 @@ private const val SUB_AGENT_REPLY_TIMEOUT_MS = 5 * 60 * 1000L
                 part.copy(
                     metadata = buildJsonObject {
                         part.metadata?.forEach { (key, value) -> put(key, value) }
-                        put(OcrTransformer.METADATA_KEY, description)
+                        put(METADATA_KEY, description)
                     },
                 )
             }

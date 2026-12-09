@@ -83,31 +83,7 @@ internal fun MessageQueuePanel(
                         visibleItems,
                         key = { _, item -> item.id }) { index, item ->
                         // 通知不能编辑，删除就是不再发给模型
-                        if (item is QueuedNotice) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Icon(
-                                    imageVector = HugeIcons.Notification01,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(14.dp),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Text(
-                                    text = item.notice.title,
-                                    modifier = Modifier.weight(1f),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                TextButton(onClick = { onRemove(item.id) }) {
-                                    Text(stringResource(R.string.chat_page_queue_remove))
-                                }
-                            }
-                            return@itemsIndexed
-                        }
-                        val message = item as QueuedMessage
+                        val message = item
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp),

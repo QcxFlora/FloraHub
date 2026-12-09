@@ -1,5 +1,6 @@
 package me.rerere.rikkahub.ui.components.message
 
+import me.rerere.rikkahub.data.ai.transformers.METADATA_KEY
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
@@ -218,7 +219,7 @@ fun ChatMessage(
                                 part.copy(
                                     metadata = buildJsonObject {
                                         part.metadata?.forEach { (key, value) -> put(key, value) }
-                                        put(OcrTransformer.METADATA_KEY, text)
+                                        put(METADATA_KEY, text)
                                     },
                                 )
                             } else {
@@ -743,7 +744,7 @@ private fun ImageDescriptionDialog(
     onDismiss: () -> Unit,
     onSave: (String) -> Unit,
 ) {
-    val current = image.metadata?.get(OcrTransformer.METADATA_KEY)
+    val current = image.metadata?.get(METADATA_KEY)
         ?.jsonPrimitive?.contentOrNull
         .orEmpty()
     var text by remember(image.url) { mutableStateOf(current) }
