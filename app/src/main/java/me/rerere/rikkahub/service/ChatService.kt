@@ -404,8 +404,10 @@ class ChatService(
                         key = "subagent_open_reminder",
                         notice = UIMessagePart.Notice(
                             title = "还有 ${open.size} 个子代理没关",
-                            text = "你还开着这些子代理：$names。已经拿到结果就立刻调用 close_subagent 关掉；" +
-                                "不关会一直占额度，下一轮还会再提醒你。",
+                            text = "你还开着这些子代理：$names。\n" +
+                                "- 不用了就现在调用 close_subagent 关掉，不要只在回复里说「我会关」。\n" +
+                                "- 还要用就忽略这条，继续手头的事。\n" +
+                                "不要复述或解释这条提醒本身。",
                         ),
                     )
                 }

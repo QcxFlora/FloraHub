@@ -187,13 +187,36 @@ internal class AgentLoop(
             // 只给真正运行的工具计时；开始时先写一次，界面才能在执行中实时显示耗时
             val runs = tool.approvalState == ToolApprovalState.Auto || tool.approvalState == ToolApprovalState.Approved
             if (runs) updateTool(tool.toolCallId) { it.copy(startedAt = Clock.System.now(), finishedAt = null) }
-            val output = execute(tool)
+            val output = executeWithCache(tool)
             updateTool(tool.toolCallId) {
                 it.copy(output = output, finishedAt = if (runs) Clock.System.now() else it.finishedAt)
             }
             if (isBackgroundHandOff(tool)) return true
         }
         return false
+    }
+
+    /**
+     * 同名同参数的工具调用，本轮内复用第一次的结果。
+     *
+     * 模型每轮都会生成新的 toolCallId，isExecuted 挡不住跨轮的重复；
+     * 免费模型很容易陷进「反复 ls / read 同一批文件」的循环，
+     * 所以第二次起直接回放上次结果，并明确告诉它不要重复。
+     */
+    private val toolResultCache = mutableMapOf<String, List<UIMessagePart>>()
+
+    private suspend fun executeWithCache(tool: UIMessagePart.Tool): List<UIMessagePart> {
+        val key = tool.toolName + "|" + tool.parameters
+        val cached = toolResultCache[key]
+        if (cached != null) {
+            return cached + UIMessagePart.Text(
+                "\n[系统] 这条调用你刚刚已经执行过，结果就是上面这份，内容不会变。" +
+                    "不要重复执行同一条命令，直接基于已有结果继续，或者换一个思路。",
+            )
+        }
+        val output = execute(tool)
+        toolResultCache[key] = output
+        return output
     }
 
     private fun isBackgroundHandOff(tool: UIMessagePart.Tool) =
