@@ -83,6 +83,9 @@ class ChatFloatingWindows(
     private var bubble: FxControl? = null
     private var panel: FxControl? = null
 
+    /** 自实现的悬浮窗：渲染完整 ChatPage，不再是另一套简化界面 */
+    private var overlay: ChatOverlayWindow? = null
+
     // 悬浮窗显示期间一直汇总，气泡和面板切换时直接拿到当前状态，不会先空一帧
     private val uiState: StateFlow<FloatingChatUiState?> = tracker.window
         .map { it?.conversationId }
@@ -169,8 +172,18 @@ class ChatFloatingWindows(
         try {
             if (expanded) {
                 bubble.hide()
-                (panel ?: installPanel().also { panel = it }).show()
+                // 有会话时用自实现的窗口：内容就是全屏那一套，只按比例缩小
+                val chatId = tracker.window.value?.conversationId
+                if (chatId != null) {
+                    panel?.cancel()
+                    panel = null
+                    val window = overlay ?: ChatOverlayWindow(context).also { overlay = it }
+                    window.show(chatId, ::ChatOverlayContent)
+                } else {
+                    (panel ?: installPanel().also { panel = it }).show()
+                }
             } else {
+                overlay?.hide()
                 panel?.hide()
                 bubble.show()
             }
