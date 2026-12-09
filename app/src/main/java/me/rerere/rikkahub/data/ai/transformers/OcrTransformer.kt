@@ -87,16 +87,18 @@ object OcrTransformer : InputMessageTransformer, KoinComponent {
         }
     }
 
-    suspend fun performOcr(part: UIMessagePart.Image): String {
-        // 1. 消息里已经存过描述：直接用，历史里不再重复识别
-        part.metadata?.get(METADATA_KEY)?.jsonPrimitive?.contentOrNull
-            ?.takeIf { it.isNotBlank() }
-            ?.let { return it }
+    suspend fun performOcr(part: UIMessagePart.Image, forceRefresh: Boolean = false): String {
+        if (!forceRefresh) {
+            // 1. 消息里已经存过描述：直接用，历史里不再重复识别
+            part.metadata?.get(METADATA_KEY)?.jsonPrimitive?.contentOrNull
+                ?.takeIf { it.isNotBlank() }
+                ?.let { return it }
 
-        // 2. 文件缓存（换模型、换会话时的兜底）
-        cache.get(part.url)?.let { cachedResult ->
-            Log.i(TAG, "performOcr: Using cached result for ${part.url}")
-            return cachedResult
+            // 2. 文件缓存（换模型、换会话时的兜底）
+            cache.get(part.url)?.let { cachedResult ->
+                Log.i(TAG, "performOcr: Using cached result for ${part.url}")
+                return cachedResult
+            }
         }
 
         val settings = get<SettingsStore>().settingsFlow.value

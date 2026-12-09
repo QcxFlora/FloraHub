@@ -102,6 +102,17 @@ import me.rerere.ui.charts.ChartSpec
 import me.rerere.ui.webview.WebViewContentCache
 import java.util.Locale
 import kotlin.time.Duration.Companion.milliseconds
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.buildJsonObject
+import me.rerere.rikkahub.data.ai.transformers.OcrTransformer
 
 @Composable
 fun ChatMessage(
@@ -181,6 +192,8 @@ fun ChatMessage(
             LocalTextStyle provides textStyle,
             LocalWorkspaceId provides assistant?.workspaceId?.toString(),
         ) {
+            var editingImage by remember { mutableStateOf<UIMessagePart.Image?>(null) }
+
             MessagePartsBlock(
                 assistant = assistant,
                 role = message.role,
@@ -191,7 +204,38 @@ fun ChatMessage(
                 onToolApproval = onToolApproval,
                 onToolAnswer = onToolAnswer,
                 onUserMessageClick = if (message.role == MessageRole.USER) onEdit else null,
+                onImageLongPress = { editingImage = it },
             )
+
+            // 长按图片：查看/修改识别结果，或强制重新识别
+            editingImage?.let { image ->
+                ImageDescriptionDialog(
+                    image = image,
+                    onDismiss = { editingImage = null },
+                    onSave = { text ->
+                        val newParts = message.parts.map { part ->
+                            if (part is UIMessagePart.Image && part.url == image.url) {
+                                part.copy(
+                                    metadata = buildJsonObject {
+                                        part.metadata?.forEach { (key, value) -> put(key, value) }
+                                        put(OcrTransformer.METADATA_KEY, text)
+                                    },
+                                )
+                            } else {
+                                part
+                            }
+                        }
+                        onUpdate(
+                            node.copy(
+                                messages = node.messages.mapIndexed { index, m ->
+                                    if (index == node.selectIndex) m.copy(parts = newParts) else m
+                                },
+                            ),
+                        )
+                        editingImage = null
+                    },
+                )
+            }
 
             message.translation?.let { translation ->
                 CollapsibleTranslationText(
@@ -301,6 +345,7 @@ private fun MessagePartsBlock(
     onToolApproval: ((toolCallId: String, approved: Boolean, reason: String) -> Unit)? = null,
     onToolAnswer: ((toolCallId: String, answer: String) -> Unit)? = null,
     onUserMessageClick: (() -> Unit)? = null,
+    onImageLongPress: ((UIMessagePart.Image) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     // 消息输出HapticFeedback
@@ -513,6 +558,12 @@ private fun MessagePartsBlock(
                                 contentDescription = null,
                                 modifier = Modifier
                                     .clip(MaterialTheme.shapes.large)
+                                    // 只拦长按，点按仍然交给组件自己做预览
+                                    .pointerInput(part.url) {
+                                        detectTapGestures(
+                                            onLongPress = { onImageLongPress?.invoke(part) },
+                                        )
+                                    }
                                     .height(72.dp)
                             )
                         }
@@ -679,4 +730,62 @@ private fun ChatMessageCitations(annotations: List<UIMessageAnnotation>) {
             }
         }
     }
+}
+
+/**
+ * 长按图片后弹出：查看、修改 AI 的识别结果，或者强制重新识别。
+ *
+ * 描述存在 Image.metadata 里随消息落库，修改后下次发送直接用它，不会重复识别。
+ */
+@Composable
+private fun ImageDescriptionDialog(
+    image: UIMessagePart.Image,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit,
+) {
+    val current = image.metadata?.get(OcrTransformer.METADATA_KEY)
+        ?.jsonPrimitive?.contentOrNull
+        .orEmpty()
+    var text by remember(image.url) { mutableStateOf(current) }
+    var refreshing by remember(image.url) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("图片识别结果") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp),
+                    label = { Text("AI 看到的图片描述") },
+                )
+                if (refreshing) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(text) }) { Text("保存") }
+        },
+        dismissButton = {
+            Row {
+                TextButton(
+                    enabled = !refreshing,
+                    onClick = {
+                        scope.launch {
+                            refreshing = true
+                            val result = runCatching {
+                                OcrTransformer.performOcr(image, forceRefresh = true)
+                            }.getOrNull()
+                            refreshing = false
+                            if (!result.isNullOrBlank()) text = result
+                        }
+                    },
+                ) { Text("重新识别") }
+                TextButton(onClick = onDismiss) { Text("取消") }
+            }
+        },
+    )
 }
