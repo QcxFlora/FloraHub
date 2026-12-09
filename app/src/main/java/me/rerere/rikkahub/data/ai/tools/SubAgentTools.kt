@@ -166,34 +166,6 @@ fun createSubAgentTools(host: SubAgentHost): List<Tool> = listOf(
         },
     ),
     Tool(
-        name = "read_subagent",
-        description = """
-            Read the latest reply of one sub-agent in full. Use it when the user asks for details or when
-            you need the complete result instead of the preview from the finish notice.
-        """.trimIndent(),
-        parameters = {
-            InputSchema.Obj(
-                properties = buildJsonObject {
-                    put("conversationId", buildJsonObject {
-                        put("type", "string")
-                        put("description", "Id returned by spawn_subagent or list_subagents")
-                    })
-                },
-                required = listOf("conversationId"),
-            )
-        },
-        execute = {
-            val raw = it.jsonObject.string("conversationId") ?: error("conversationId is required")
-            val id = runCatching { Uuid.parse(raw) }.getOrNull()
-            when {
-                id == null -> listOf(UIMessagePart.Text("Invalid conversationId: $raw"))
-                else -> host.read(id)?.let { summary ->
-                    listOf(UIMessagePart.Text(summary.toJson().toString()))
-                } ?: listOf(UIMessagePart.Text("No sub-agent with id $raw in this conversation."))
-            }
-        },
-    ),
-    Tool(
         name = "send_subagent_message",
         description = """
             Send an extra instruction or follow-up question to a sub-agent. If it is still running it sees
@@ -235,8 +207,8 @@ fun createSubAgentTools(host: SubAgentHost): List<Tool> = listOf(
             }
         },
     ),
-        Tool(
-            name = "close_subagent",
+    Tool(
+        name = "close_subagent",
             description = """
                 Close a sub-agent and free it. Call this as soon as you have what you needed from it.
                 Do not leave sub-agents open: each one holds a conversation and keeps costing tokens.
