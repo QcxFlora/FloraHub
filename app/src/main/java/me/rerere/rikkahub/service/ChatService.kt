@@ -357,7 +357,12 @@ class ChatService(
             id = id,
             title = title,
             running = sessionManager.get(id)?.isGenerating == true,
-            lastReply = currentMessages.lastOrNull { it.role == MessageRole.ASSISTANT }?.toText(),
+            // 取最后一条有正文的助手消息：跑完多轮工具调用后，最后一条往往只有工具调用，
+            // 直接取最后一条会得到空串，界面和工具结果里就成了 (no reply)
+            lastReply = currentMessages
+                .filter { it.role == MessageRole.ASSISTANT }
+                .mapNotNull { message -> message.toText()?.takeIf { text -> text.isNotBlank() } }
+                .lastOrNull(),
         )
     }
 
@@ -372,7 +377,10 @@ class ChatService(
             // 父会话已经回收（用户很久没看）就不通知了，getOrCreate 会凭空建一个空会话
             if (sessionManager.get(parentId) == null) return@let
             appScope.launch {
-                val reply = child.currentMessages.lastOrNull { it.role == MessageRole.ASSISTANT }?.toText()
+                val reply = child.currentMessages
+                    .filter { it.role == MessageRole.ASSISTANT }
+                    .mapNotNull { message -> message.toText()?.takeIf { text -> text.isNotBlank() } }
+                    .lastOrNull()
                 postNotice(
                     conversationId = parentId,
                     key = "subagent-${child.id}",
