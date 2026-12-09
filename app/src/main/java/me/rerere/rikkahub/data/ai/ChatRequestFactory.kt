@@ -69,6 +69,8 @@ class ChatTurnContext(
     val model: Model,
     val providerSetting: ProviderSetting,
     val conversationId: Uuid,
+    /** 是否是子代理会话：子代理是执行器，不继承主 AI 的提示词 */
+    val isSubAgent: Boolean = false,
     /** 用量记到哪个会话：子代理的消耗算到父会话头上，统计里不会多出一堆孤立条目 */
     val billingConversationId: Uuid? = null,
     val conversationSystemPrompt: String?,
@@ -120,6 +122,7 @@ class ChatRequestFactory(
             model = model,
             providerSetting = provider,
             conversationId = conversation.id,
+            isSubAgent = conversation.parentConversationId != null,
             // 子代理的花费算到父会话，统计里不会多出一堆孤立的子代理条目
             billingConversationId = conversation.parentConversationId,
             conversationSystemPrompt = conversation.customSystemPrompt,
@@ -257,18 +260,21 @@ class ChatRequestFactory(
                         assistant.systemPrompt
                     }
                 // 子代理提醒放在最前面：长提示词里放在末尾容易被模型忽略
-                if (turn.tools.any { it.name == "spawn_subagent" }) {
+                if (!turn.isSubAgent && turn.tools.any { it.name == "spawn_subagent" }) {
                     appendLine(SUB_AGENT_URGENT)
                 }
 
-                if (effectiveSystemPrompt.isNotBlank()) {
+                // 子代理是执行器，不继承主 AI 的提示词：
+                // 主 AI 的提示词里有「先分析需求写待办、等确认再开工」这类约束，
+                // 子代理继承后会只列计划不干活，还会反问「回一句开始我就跑」。
+                if (!turn.isSubAgent && effectiveSystemPrompt.isNotBlank()) {
                     append(effectiveSystemPrompt)
                 }
 
                 // 工作区与子代理的硬规则追加在用户提示之后，不覆盖用户自己的设置
                 appendLine()
                 append(APK_STAGING_GUIDE)
-                if (turn.tools.any { it.name == "spawn_subagent" }) {
+                if (!turn.isSubAgent && turn.tools.any { it.name == "spawn_subagent" }) {
                     appendLine()
                     append(SUB_AGENT_GUIDE)
                 }
