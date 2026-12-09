@@ -398,16 +398,17 @@ class ChatService(
         if (cause == null && session.state.value.parentConversationId == null) {
             appScope.launch {
                 val open = conversationRepo.getSubAgents(session.id)
-                if (open.isNotEmpty()) {
+                // 提醒最多两次：每轮都注入等于每轮都在激活模型去处理它，
+                // 反而会让它反复解释「我会关」，形成复读
+                val reminders = subAgentReminderCount.getOrDefault(session.id, 0)
+                if (open.isNotEmpty() && reminders < 2) {
+                    subAgentReminderCount[session.id] = reminders + 1
                     val names = open.joinToString("、") { it.title }
                     session.inbox.post(
                         key = "subagent_open_reminder",
                         notice = UIMessagePart.Notice(
                             title = "还有 ${open.size} 个子代理没关",
-                            text = "你还开着这些子代理：$names。\n" +
-                                "- 不用了就现在调用 close_subagent 关掉，不要只在回复里说「我会关」。\n" +
-                                "- 还要用就忽略这条，继续手头的事。\n" +
-                                "不要复述或解释这条提醒本身。",
+                            text = "不用了就调用 close_subagent 关掉：$names；还要用就忽略这条，继续手头的事。",
                         ),
                     )
                 }
@@ -1910,6 +1911,9 @@ class ChatService(
 // 一批工具按顺序执行，最后一个有了结果就是都执行完了；模型开始回复后末尾是新内容，不再成立
 private fun UIMessage.endsWithExecutedTool(): Boolean =
     (parts.lastOrNull() as? UIMessagePart.Tool)?.isExecuted == true
+
+/** 每个主会话已经为「未关子代理」提醒过几次，超过上限就不再注入 */
+private val subAgentReminderCount = java.util.concurrent.ConcurrentHashMap<Uuid, Int>()
 
 /** 等子代理回复的上限；超时把原因抛给模型，不让主会话一起卡死 */
 private const val SUB_AGENT_REPLY_TIMEOUT_MS = 5 * 60 * 1000L
