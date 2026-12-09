@@ -177,6 +177,9 @@ fun ChatInput(
     )
 
     fun sendMessage() {
+        // 发送键是常亮的，所以这里必须自己拦空内容：
+        // 否则一次误点就会发出一条只有空格的消息
+        if (state.isEmpty()) return
         focusManager.clearFocus(force = true)
         keyboardController?.hide()
         onSendClick()
