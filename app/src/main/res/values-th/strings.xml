@@ -838,6 +838,8 @@
   <string name="setting_theme_page_theme_name">ชื่อธีม</string>
   <string name="setting_theme_page_primary_color">สีหลัก</string>
   <string name="setting_page_preferences_general">ทั่วไป</string>
+  <string name="setting_page_preferences_common">ทั่วไป</string>
+  <string name="setting_page_preferences_common_desc">การทำงานเบื้องหลังผ่านการช่วยเหลือพิเศษและการตั้งค่าทั่วไปอื่น ๆ</string>
   <string name="setting_page_preferences_general_desc">พฤติกรรมการโต้ตอบ การเลื่อน การตั้งค่าการป้อนข้อมูล</string>
   <string name="setting_page_preferences_ui">การตั้งค่าอินเทอร์เฟซ</string>
   <string name="setting_page_preferences_ui_desc">การแสดงข้อความ ฟอนต์ บล็อกโค้ด</string>

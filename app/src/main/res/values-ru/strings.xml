@@ -1077,6 +1077,8 @@
   <string name="setting_page_preferences_notification">Уведомления</string>
   <string name="setting_page_preferences_notification_desc">Оповещения об обновлениях, уведомления о генерации сообщений, фоновое плавающее окно</string>
   <string name="setting_page_preferences_general">Общие</string>
+  <string name="setting_page_preferences_common">Общие</string>
+  <string name="setting_page_preferences_common_desc">Постоянная работа через спец. возможности и другие общие параметры</string>
   <string name="setting_page_preferences_general_desc">Поведение взаимодействия, прокрутка, настройки ввода</string>
   <string name="setting_page_preferences_ui">Настройки интерфейса</string>
   <string name="setting_page_preferences_ui_desc">Отображение сообщений, шрифты, блоки кода</string>

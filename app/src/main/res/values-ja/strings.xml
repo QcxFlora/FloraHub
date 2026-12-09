@@ -1077,6 +1077,8 @@ mDNSアドレス: .localホスト名を使用し、IPを知らなくても同じ
   <string name="setting_page_preferences_notification">通知</string>
   <string name="setting_page_preferences_notification_desc">アップデート通知、メッセージ生成通知、バックグラウンドのフローティングウィンドウ</string>
   <string name="setting_page_preferences_general">一般</string>
+  <string name="setting_page_preferences_common">一般</string>
+  <string name="setting_page_preferences_common_desc">アクセシビリティによる常駐など、全体設定</string>
   <string name="setting_page_preferences_general_desc">操作動作、スクロール、入力設定</string>
   <string name="setting_page_preferences_ui">UI設定</string>
   <string name="setting_page_preferences_ui_desc">メッセージ表示、フォント、コードブロック</string>

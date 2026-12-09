@@ -949,6 +949,8 @@
   <string name="setting_page_preferences">التفضيلات</string>
   <string name="setting_page_preferences_desc">المظهر والإشعارات وواجهة المستخدم والإعدادات العامة</string>
   <string name="setting_page_preferences_general">عام</string>
+  <string name="setting_page_preferences_common">عام</string>
+  <string name="setting_page_preferences_common_desc">خيارات عامة مثل استمرار العمل عبر إمكانية الوصول</string>
   <string name="setting_page_preferences_general_desc">سلوك التفاعل، التمرير، إعدادات الإدخال</string>
   <string name="setting_page_preferences_network">الشبكة</string>
   <string name="setting_page_preferences_network_auto_retry">إعادة المحاولة التلقائية</string>

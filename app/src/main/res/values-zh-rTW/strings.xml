@@ -1075,6 +1075,8 @@
   <string name="setting_page_preferences_notification">通知</string>
   <string name="setting_page_preferences_notification_desc">更新提醒、訊息產生通知、背景懸浮視窗</string>
   <string name="setting_page_preferences_general">一般</string>
+  <string name="setting_page_preferences_common">通用</string>
+  <string name="setting_page_preferences_common_desc">無障礙保活等全域設定</string>
   <string name="setting_page_preferences_general_desc">互動行為、捲動、輸入設定</string>
   <string name="setting_page_preferences_ui">UI 偏好設定</string>
   <string name="setting_page_preferences_ui_desc">訊息顯示、字型、程式碼區塊</string>

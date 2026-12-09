@@ -797,6 +797,8 @@
   <string name="setting_page_chat_storage_desc">%1$d Dateien, %2$.2f MB</string>
   <string name="setting_page_code_display_settings">Codeanzeige</string>
   <string name="setting_page_preferences_general">Allgemein</string>
+  <string name="setting_page_preferences_common">Allgemein</string>
+  <string name="setting_page_preferences_common_desc">Barrierefreiheit im Hintergrund und weitere allgemeine Optionen</string>
   <string name="setting_page_preferences_general_desc">Interaktionsverhalten, Scrollen, Eingabeeinstellungen</string>
   <string name="setting_page_preferences_ui">UI-Einstellungen</string>
   <string name="setting_page_preferences_ui_desc">Nachrichtendarstellung, Schriftarten, Codeblöcke</string>
