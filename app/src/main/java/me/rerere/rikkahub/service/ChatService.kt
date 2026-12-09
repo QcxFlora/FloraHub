@@ -363,6 +363,12 @@ class ChatService(
                 .filter { it.role == MessageRole.ASSISTANT }
                 .mapNotNull { message -> message.toText()?.takeIf { text -> text.isNotBlank() } }
                 .lastOrNull(),
+            // 让主 AI 能看见子代理此刻在干什么，否则它只能盲猜，猜不到就关掉
+            currentActivity = currentMessages
+                .lastOrNull { it.role == MessageRole.ASSISTANT }
+                ?.getTools()
+                ?.lastOrNull { tool -> !tool.isExecuted }
+                ?.let { tool -> "正在执行 ${tool.toolName}" },
         )
     }
 

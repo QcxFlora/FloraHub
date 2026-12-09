@@ -15,6 +15,8 @@ private fun SubAgentSummary.toJson(includeReply: Boolean = true) = buildJsonObje
     put("conversationId", id.toString())
     put("title", title)
     put("status", if (running) "running" else "finished")
+    // 让模型能看见它此刻在跑什么，而不是只看到一个 running 标签
+    currentActivity?.let { put("currentActivity", it) }
     if (includeReply) lastReply?.let { put("lastReply", it) }
 }
 
@@ -148,9 +150,12 @@ fun createSubAgentTools(host: SubAgentHost): List<Tool> = listOf(
     Tool(
         name = "list_subagents",
         description = """
-            List the sub-agents you started from this conversation, newest first, with their status
-            (running / finished) and a short preview of the latest reply. Use it when the user asks
-            "what are the sub-agents doing" or before starting a duplicate task.
+            List the sub-agents you started from this conversation, newest first.
+
+            Each entry has `running`, `lastReply`, and `currentActivity` — what it is executing
+            right now. Use this whenever you are unsure whether a sub-agent is still working:
+            check it instead of closing the sub-agent. Closing something you cannot see working
+            is how finished work gets thrown away.
         """.trimIndent(),
         parameters = { InputSchema.Obj(properties = buildJsonObject { }) },
         execute = {

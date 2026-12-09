@@ -13,6 +13,8 @@ data class SubAgentSummary(
     val running: Boolean,
     /** 最近一条助手回复的纯文本；还没回复时为空 */
     val lastReply: String?,
+    /** 正在执行的工具调用，例如「正在执行 read_file」；空闲时为空 */
+    val currentActivity: String? = null,
 )
 
 /**
