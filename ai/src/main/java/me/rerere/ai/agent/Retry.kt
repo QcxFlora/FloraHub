@@ -43,6 +43,7 @@ suspend fun <T> withRetry(
     block: suspend () -> T,
 ): T {
     var retries = 0
+    var rateLimitRetries = 0
     while (true) {
         try {
             return block()
@@ -50,7 +51,18 @@ suspend fun <T> withRetry(
             // 用户主动停止生成时，底层连接也可能以 IOException("canceled") 收尾；
             // 先检查协程状态，确保取消不会被当作网络波动重新拉起。
             currentCoroutineContext().ensureActive()
-            if (error is CancellationException || retries >= policy.maxRetries || !policy.retryOn(error)) {
+            if (error is CancellationException) throw error
+
+            // 免费模型常见的限流（访问量大、并发超限）：不弹给用户，
+            // 保持「正在请求」的转圈，快速重试到拿到结果为止
+            if (isRateLimited(error)) {
+                if (rateLimitRetries >= RATE_LIMIT_MAX_RETRIES) throw error
+                rateLimitRetries++
+                delay(RATE_LIMIT_RETRY_DELAY_MS)
+                continue
+            }
+
+            if (retries >= policy.maxRetries || !policy.retryOn(error)) {
                 throw error
             }
             retries++
@@ -60,3 +72,30 @@ suspend fun <T> withRetry(
         }
     }
 }
+
+/**
+ * 判断是不是限流类错误。
+ *
+ * 免费额度模型最常返回的不是网络故障，而是「访问量大 / 并发超限 / 稍后重试」，
+ * 这类错误重试就会好，没必要弹给用户看。
+ */
+private fun isRateLimited(error: Throwable): Boolean {
+    val text = buildString {
+        append(error.message.orEmpty())
+        append(' ')
+        append(error.cause?.message.orEmpty())
+    }.lowercase()
+    return text.contains("429") ||
+        text.contains("rate limit") ||
+        text.contains("too many requests") ||
+        text.contains("overloaded") ||
+        text.contains("server busy") ||
+        text.contains("访问量") ||
+        text.contains("请求过于频繁") ||
+        text.contains("服务繁忙") ||
+        text.contains("并发")
+}
+
+/** 限流时的重试上限与间隔：约 90 秒内快速重试 60 次 */
+private const val RATE_LIMIT_MAX_RETRIES = 60
+private const val RATE_LIMIT_RETRY_DELAY_MS = 1_500L

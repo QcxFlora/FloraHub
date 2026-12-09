@@ -256,6 +256,11 @@ class ChatRequestFactory(
                     } else {
                         assistant.systemPrompt
                     }
+                // 子代理提醒放在最前面：长提示词里放在末尾容易被模型忽略
+                if (turn.tools.any { it.name == "spawn_subagent" }) {
+                    appendLine(SUB_AGENT_URGENT)
+                }
+
                 if (effectiveSystemPrompt.isNotBlank()) {
                     append(effectiveSystemPrompt)
                 }
@@ -418,3 +423,8 @@ private const val SUB_AGENT_GUIDE = """
 - 拿到需要的东西后立刻调用 close_subagent 关掉。不关会一直占用额度，系统每轮结束都会提醒你，直到你关掉为止。
 """
 
+
+/** 放在系统提示最前面的短提醒，只讲「什么时候必须派」，不讲怎么派 */
+private const val SUB_AGENT_URGENT = """
+【子代理】遇到以下情况必须先派子代理，不要自己读：排查要读 3 个以上文件、命令输出可能超过 200 行、探索尚未熟悉的代码区域。
+"""
