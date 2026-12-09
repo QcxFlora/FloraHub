@@ -108,6 +108,7 @@ import me.rerere.rikkahub.data.ai.transformers.METADATA_KEY
 import me.rerere.rikkahub.data.datastore.findModelById
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import me.rerere.rikkahub.data.datastore.Settings
 
 private const val TAG = "ChatService"
 
@@ -1942,7 +1943,7 @@ private const val SUB_AGENT_REPLY_TIMEOUT_MS = 5 * 60 * 1000L
         settings: Settings,
     ) {
         val conversation = session.state.value
-        val model = conversation.chatModelId?.let { settings.findModelById(it) } ?: return
+        val model = conversation.config?.chatModelId?.let { settings.findModelById(it) } ?: return
         if (model.inputModalities.contains(Modality.IMAGE)) return
 
         var changed = false

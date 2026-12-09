@@ -27,6 +27,8 @@ import java.io.File
 import kotlin.time.Duration.Companion.days
 import me.rerere.ai.agent.RetryPolicy
 import me.rerere.ai.agent.withRetry
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 private const val TAG = "OcrTransformer"
 
