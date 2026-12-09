@@ -13,6 +13,7 @@ import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.navigation3.runtime.NavKey
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
@@ -130,7 +131,7 @@ fun ChatOverlayContent(chatId: Uuid) {
     RikkahubTheme {
         // 悬浮窗没有 NavDisplay，这里给一个独立的空栈，页面内的返回等操作不会影响主界面
         CompositionLocalProvider(
-            LocalNavController provides remember { Navigator(mutableStateListOf()) },
+            LocalNavController provides remember { Navigator(mutableStateListOf<NavKey>()) },
         ) {
             ChatPage(
                 id = chatId,
