@@ -78,7 +78,12 @@ jobs:
           echo "${{ secrets.KEY_BASE64 }}" | base64 -d > app/app.key
 
           # 写入签名配置到local.properties
-          echo "${{ secrets.SIGNING_CONFIG }}" > local.properties
+          # storeFile 必须显式给出：SIGNING_CONFIG 里通常只放密码三项，
+          # 少了它 gradle 的 release 签名配置判不出文件，validateSigning* 会直接失败
+          {
+            echo "storeFile=app.key"
+            printf '%s\n' "${{ secrets.SIGNING_CONFIG }}" | grep -v '^storeFile=' || true
+          } > local.properties
 
           # 写入Google Services配置
           echo '${{ secrets.GOOGLE_SERVICES_JSON }}' > app/google-services.json
