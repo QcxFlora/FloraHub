@@ -111,6 +111,7 @@ import kotlin.uuid.Uuid
 import me.rerere.rikkahub.data.ai.tools.DEFAULT_MAX_SUB_AGENTS
 import androidx.compose.foundation.layout.size
 import me.rerere.hugeicons.stroke.Cancel01
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 
 @Composable
 fun ChatPage(id: Uuid, text: String?, files: List<Uri>, nodeId: Uuid? = null) {
@@ -132,7 +133,9 @@ fun ChatPage(id: Uuid, text: String?, files: List<Uri>, nodeId: Uuid? = null) {
     val errors by vm.errors.collectAsStateWithLifecycle()
 
     // 新会话发出第一条消息前，跟随抽屉当前选中的文件夹（#2133）
-    val drawerVm: ChatDrawerVM = koinViewModel(viewModelStoreOwner = LocalContext.current as ComponentActivity)
+    // 用 LocalViewModelStoreOwner 而不是把 context 强转成 ComponentActivity：
+    // 悬浮窗里的 context 是 Service/Application，强转会 ClassCastException 直接闪退
+    val drawerVm: ChatDrawerVM = koinViewModel(viewModelStoreOwner = LocalViewModelStoreOwner.current!!)
     val selectedFolderId by drawerVm.selectedFolderId.collectAsStateWithLifecycle()
     LaunchedEffect(selectedFolderId) {
         vm.updateDraftFolder(selectedFolderId)

@@ -101,6 +101,7 @@ import me.rerere.ui.components.Tooltip
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 import kotlin.uuid.Uuid
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 
 @Composable
 fun ChatDrawerContent(
@@ -114,8 +115,8 @@ fun ChatDrawerContent(
     val toaster = LocalToaster.current
     val repo = koinInject<ConversationRepository>()
 
-    val activity = context as ComponentActivity
-    val drawerVm: ChatDrawerVM = koinViewModel(viewModelStoreOwner = activity)
+    // 悬浮窗里的 context 是 Service/Application，强转 Activity 会崩
+    val drawerVm: ChatDrawerVM = koinViewModel(viewModelStoreOwner = LocalViewModelStoreOwner.current!!)
 
     val conversations = drawerVm.conversations.collectAsLazyPagingItems()
     val folders by drawerVm.folders.collectAsStateWithLifecycle()

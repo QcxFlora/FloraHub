@@ -152,6 +152,20 @@
       android:name=".service.MemoryDreamForegroundService"
       android:exported="false"
       android:foregroundServiceType="dataSync" />
+    <!-- 保活用无障碍服务：不读屏幕内容，只用于提高进程优先级 -->
+    <service
+      android:name=".service.KeepAliveAccessibilityService"
+      android:exported="true"
+      android:label="@string/keep_alive_accessibility_label"
+      android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+      <intent-filter>
+        <action android:name="android.accessibilityservice.AccessibilityService" />
+      </intent-filter>
+      <meta-data
+        android:name="android.accessibilityservice"
+        android:resource="@xml/keep_alive_accessibility" />
+    </service>
+
     <service
       android:name=".service.WebServerService"
       android:exported="false"

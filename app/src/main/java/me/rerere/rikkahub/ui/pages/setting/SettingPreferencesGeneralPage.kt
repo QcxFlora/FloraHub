@@ -43,6 +43,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
 import me.rerere.rikkahub.data.logging.AppLog
 import me.rerere.rikkahub.data.logging.LogSinkPrefs
+import android.provider.Settings
+import androidx.compose.material3.TextButton
 
 @Composable
 fun SettingPreferencesGeneralPage(vm: SettingVM = koinViewModel()) {
@@ -159,6 +161,27 @@ fun SettingPreferencesGeneralPage(vm: SettingVM = koinViewModel()) {
                             )
                         },
                         headlineContent = { Text("保存运行日志") },
+                    )
+                }
+            }
+
+            item {
+                CardGroup {
+                    // 无障碍服务没法用开关直接开，只能引导去系统设置
+                    formItem(
+                        headlineContent = { Text("后台保活（无障碍）") },
+                        supportingContent = {
+                            Text("开启后熄屏和切后台时不容易被系统回收。本服务不读取屏幕内容，也不做自动化操作")
+                        },
+                        trailingContent = {
+                            TextButton(
+                                onClick = {
+                                    context.startActivity(
+                                        Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS),
+                                    )
+                                },
+                            ) { Text("去设置") }
+                        },
                     )
                 }
             }
