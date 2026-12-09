@@ -264,11 +264,16 @@ class ChatRequestFactory(
                     appendLine(SUB_AGENT_URGENT)
                 }
 
-                // 子代理是执行器，不继承主 AI 的提示词：
-                // 主 AI 的提示词里有「先分析需求写待办、等确认再开工」这类约束，
-                // 子代理继承后会只列计划不干活，还会反问「回一句开始我就跑」。
-                if (!turn.isSubAgent && effectiveSystemPrompt.isNotBlank()) {
+                // 子代理也继承主 AI 的提示词：那是用户配置的规范与偏好，本来就该遵守。
+                if (effectiveSystemPrompt.isNotBlank()) {
                     append(effectiveSystemPrompt)
+                }
+
+                // 但「先列待办、等用户确认」这类对话层约束必须压掉，
+                // 否则子代理会停下来问「回一句开始我就跑」，永远不推进。
+                if (turn.isSubAgent) {
+                    appendLine()
+                    append(SUB_AGENT_EXECUTOR_RULE)
                 }
 
                 // 工作区与子代理的硬规则追加在用户提示之后，不覆盖用户自己的设置
@@ -448,4 +453,13 @@ private const val SUB_AGENT_URGENT = """
    审核发现的问题，退回给执行者修，或者你自己修。
 
 不要派：需要与你正在改的同一批文件保持一致的多点修改、需要你拍板的架构决策。
+"""
+
+/** 追加在子代理系统提示末尾：保留用户的规范，压掉「等确认」这类对话约束 */
+private const val SUB_AGENT_EXECUTOR_RULE = """
+你是执行器，不是对话助手：
+- 直接开始执行任务，不要列待办、不要问「要不要我开始」。调用方把任务交给你就是为了让你做完。
+- 不要等待确认。用户不会出现在你这边。
+- 做完必须用文字交回结果：结论、文件路径、数字。只留工具调用不算交付。
+- 如果确实做不了，明确写清卡在哪、缺什么，不要沉默。
 """
