@@ -165,12 +165,17 @@ class ChatFloatingWindows(
             Log.e(TAG, "创建悬浮气泡失败", e)
             return
         }
-        if (expanded) {
-            bubble.hide()
-            (panel ?: installPanel().also { panel = it }).show()
-        } else {
-            panel?.hide()
-            bubble.show()
+        // 显隐和面板创建同样可能失败（ROM 限制、令牌失效），一并兜住
+        try {
+            if (expanded) {
+                bubble.hide()
+                (panel ?: installPanel().also { panel = it }).show()
+            } else {
+                panel?.hide()
+                bubble.show()
+            }
+        } catch (e: Exception) {
+            Log.e("ChatFloatingWindows", "悬浮窗显示失败", e)
         }
     }
 
