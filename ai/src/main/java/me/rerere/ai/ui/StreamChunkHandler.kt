@@ -134,8 +134,8 @@ class StreamChunkHandler(private val model: Model? = null) {
             is StreamChunk.ReasoningDelta -> {
                 val index = reasoningPartIndexes[chunk.id]
                 val existing = (parts.getOrNull(index ?: -1) as? UIMessagePart.Reasoning)?.reasoning
-                // 判定为复读之后不再累积：复读的内容会被存进消息，下一轮继续喂给模型，越陷越深
-                val added = when {
+                // 判定为复读之后不再累积新的思考文本；元数据和签名照常更新，否则会丢 provider 的思考签名
+                val text = when {
                     reasoningLoopStopped -> ""
                     ReasoningLoopGuard.isLooping(existing.orEmpty() + chunk.text) -> {
                         reasoningLoopStopped = true
@@ -145,19 +145,17 @@ class StreamChunkHandler(private val model: Model? = null) {
                 }
                 if (index == null || existing == null) {
                     copy(parts = parts + UIMessagePart.Reasoning(
-                        reasoning = added,
+                        reasoning = text,
                         createdAt = Clock.System.now(),
                         finishedAt = null,
                         metadata = chunk.metadata,
                         reasoningType = chunk.reasoningType,
                     )).also { reasoningPartIndexes[chunk.id] = parts.size }
-                } else if (added.isEmpty()) {
-                    this
                 } else {
                     copy(parts = parts.toMutableList().apply {
                         val reasoning = get(index) as UIMessagePart.Reasoning
                         set(index, reasoning.copy(
-                            reasoning = reasoning.reasoning + added,
+                            reasoning = reasoning.reasoning + text,
                             metadata = chunk.metadata ?: reasoning.metadata,
                             reasoningType = chunk.reasoningType,
                         ))
