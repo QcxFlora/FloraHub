@@ -316,6 +316,8 @@ private fun createShellTool(
         val command = params.string("command") ?: error("command is required")
         val cwd = layout.relativeToWorkspace(params.string("cwd") ?: defaultCwd.orEmpty())
         val expectSeconds = params["expect_seconds"]?.jsonPrimitive?.doubleOrNull
+            // 系统提示里偶尔会写成 expected_seconds，两种写法都认，别让一次拼写毁掉整条调用
+            ?: params["expected_seconds"]?.jsonPrimitive?.doubleOrNull
             ?: error(
                 "expect_seconds is required: how long you expect this command to run before you want to be " +
                     "woken up to check on it, in seconds (0.3 for a command that must not block you, " +
