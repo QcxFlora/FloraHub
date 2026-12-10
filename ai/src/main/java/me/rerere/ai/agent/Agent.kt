@@ -71,6 +71,15 @@ interface AgentHooks {
      * 调用方结束本轮后立刻用排队的新消息开始下一轮。不需要用户手动停止，也不会取消正在执行的任务。
      */
     suspend fun shouldYieldToUser(): Boolean = false
+
+    /**
+     * 模型认为这一轮做完了、即将以 [AgentFinishReason.Completed] 结束时调用。
+     *
+     * 返回非 null 时不结束，而是把这条通知追加到消息上再跑一轮，让它先处理完这件事。
+     * 用来在收尾前强制核查后台任务：还有命令在跑就不能当这一轮做完了。
+     * 每个步骤只会问一次，避免模型和调用方来回拉扯。
+     */
+    suspend fun beforeFinish(): UIMessagePart.Notice? = null
 }
 
 data class StepRequest(

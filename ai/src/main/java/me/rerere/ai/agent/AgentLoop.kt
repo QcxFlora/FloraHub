@@ -52,6 +52,8 @@ internal class AgentLoop(
 
     suspend fun run() {
         var steps = 0
+        // 收尾核查只做一次：模型仍不处理时也要能正常结束
+        var finishChecked = false
         while (true) {
             val current = message
             var toolsExecuted = false
@@ -62,6 +64,15 @@ internal class AgentLoop(
                 if (executeTools()) return finish(AgentFinishReason.YieldedToUser)
                 toolsExecuted = true
             } else if (current != null && steps > 0) {
+                // 模型认为做完了：先让它核查还有没有没结束的后台任务，否则命令跑完也无人收尾
+                if (!finishChecked) {
+                    finishChecked = true
+                    val notice = hooks.beforeFinish()
+                    if (notice != null) {
+                        update(current.copy(parts = current.parts + notice))
+                        continue
+                    }
+                }
                 return finish(AgentFinishReason.Completed)
             }
             if (steps == request.maxSteps) return finish(AgentFinishReason.StepLimitReached)

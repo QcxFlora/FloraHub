@@ -52,6 +52,9 @@ import me.rerere.rikkahub.data.model.getChatModelOf
 import me.rerere.rikkahub.data.repository.MemoryRepository
 import me.rerere.rikkahub.data.repository.WorkspaceRepository
 import me.rerere.rikkahub.data.repository.memoryId
+import me.rerere.rikkahub.service.BackgroundShellManager
+import me.rerere.rikkahub.service.BackgroundShellStatus
+import org.koin.java.KoinJavaComponent.getKoin
 import kotlin.time.Clock
 import kotlin.uuid.Uuid
 
@@ -104,6 +107,11 @@ class ChatRequestFactory(
         Base64ImageToLocalFileTransformer,
         RegexOutputTransformer,
     )
+
+    /** 收尾前核查后台任务用；取不到时不拦着这一轮结束，交给下方的空列表处理 */
+    private val backgroundShellManager: BackgroundShellManager? by lazy {
+        runCatching { getKoin().get<BackgroundShellManager>() }.getOrNull()
+    }
 
     /** 解析本轮的助手、模型、记忆和工具；MCP 服务名不合法时抛出 InvalidMcpServerNamesException */
     suspend fun createContext(
@@ -191,6 +199,36 @@ class ChatRequestFactory(
             override suspend fun shouldPause(message: UIMessage) = pauseAfterTools(message)
 
             override suspend fun shouldYieldToUser() = yieldToUser()
+
+            /**
+             * 收尾前把还没结束的后台命令摆到模型面前。
+             *
+             * 没有这一道，模型说完「我跑一下」就直接结束这一轮，
+             * 命令跑完的结束通知一旦没送达，这一轮就永久停在半路。
+             * 只提醒一次，模型确认过后仍可以正常结束。
+             */
+            override suspend fun beforeFinish(): UIMessagePart.Notice? {
+                val manager = backgroundShellManager ?: return null
+                val running = manager.tasksOf(turn.conversationId)
+                    .filter { it.status == BackgroundShellStatus.RUNNING }
+                if (running.isEmpty()) return null
+                val listing = running.joinToString("\n") { task ->
+                    val preview = task.command.replace("\n", " ").take(80)
+                    "- `${task.id}` (预期 ${task.expectMillis / 1000}s, 已跑 ${task.elapsedMillis() / 1000}s): $preview"
+                }
+                val text = buildString {
+                    appendLine("<background_shell_notice>")
+                    appendLine("You are about to finish this turn, but ${running.size} background command(s) are still running:")
+                    appendLine(listing)
+                    appendLine(
+                        "Check them with workspace_shell_list and read output with workspace_shell_output. " +
+                            "If one is not actually making progress, stop it with workspace_shell_kill. " +
+                            "After that you may finish normally."
+                    )
+                    append("</background_shell_notice>")
+                }
+                return UIMessagePart.Notice(title = "还有 ${running.size} 个后台命令在运行", text = text)
+            }
         }
         return request to hooks
     }
@@ -278,6 +316,12 @@ class ChatRequestFactory(
 
                 appendLine()
                 append(SECRET_HYGIENE_RULE)
+
+                // 后台任务的纪律：只看工具描述模型经常忘，收尾时会以为一轮已经结束
+                if (turn.tools.any { it.name == "workspace_shell" || it.name == "workspace_shell_list" }) {
+                    appendLine()
+                    append(BACKGROUND_TASK_RULE)
+                }
 
                 // 工作区与子代理的硬规则追加在用户提示之后，不覆盖用户自己的设置
                 appendLine()
@@ -444,6 +488,21 @@ private const val SECRET_HYGIENE_RULE = """
 - 永远不要把 token、密码、密钥写进 git remote URL、命令行参数、代码、日志或配置文件。
 - 需要认证时，从环境变量或权限受控的本地文件读取，不要在输出里回显它的值。
 - 看到仓库配置、脚本或日志里出现明文凭据，先提示用户轮换，再继续手上的事。
+"""
+
+/**
+ * 后台命令的纪律。
+ *
+ * 光靠工具描述模型会忘：发完命令就当作这一轮结束了，等通知却不检查任务状态。
+ * 这里把「发之前要估时间、收尾前要核查」写成硬规则。
+ */
+private const val BACKGROUND_TASK_RULE = """
+后台任务（硬规则）：
+- 每条 workspace_shell 命令都必须给 expected_seconds：你估它要跑多久。估短了会被叫醒检查，估长了卡住也发现不了。
+- 命令是后台跑的，发出去只拿到任务 id，不会等它结束。不要发完就当作已完成。
+- 收尾之前（准备回一句「做完了」之前）必须用 workspace_shell_list 核查：还有命令在跑就不能说完成，要么等，要么说明还在跑什么。
+- 收到结束后台命令的提醒，先用 workspace_shell_output 读结果再决定下一步。
+- 任务卡住时不要干等：用 workspace_shell_kill 停掉，换个命令重试。
 """
 
 /** 追加在子代理系统提示末尾：说明它此刻的身份与权限边界 */
