@@ -76,6 +76,8 @@ class ChatTurnContext(
     val conversationSystemPrompt: String?,
     val workspaceCwd: String?,
     val memories: List<MemoryFile>,
+    /** 这一轮是「用户插话打断上一段回复」之后的续做：上一段是在任务中途停下的 */
+    val interruptedByUser: Boolean = false,
     val tools: List<Tool>,
 )
 
@@ -110,6 +112,7 @@ class ChatRequestFactory(
         settings: Settings,
         conversation: Conversation,
         subAgentHost: SubAgentHost? = null,
+        interruptedByUser: Boolean = false,
     ): ChatTurnContext {
         // 模型、思考级别、搜索、工具等以会话上固定的配置为准
         val assistant = settings.getAssistantOf(conversation)
@@ -128,6 +131,7 @@ class ChatRequestFactory(
             conversationSystemPrompt = conversation.customSystemPrompt,
             workspaceCwd = conversation.workspaceCwd,
             memories = if (assistant.enableMemory) memoryRepository.getFiles(assistant.memoryId) else emptyList(),
+            interruptedByUser = interruptedByUser,
             tools = chatToolFactory.createTools(
                 settings = settings,
                 assistant = assistant,
@@ -278,6 +282,11 @@ class ChatRequestFactory(
 
                 appendLine()
                 append(SECRET_HYGIENE_RULE)
+
+                if (turn.interruptedByUser) {
+                    appendLine()
+                    append(INTERJECTION_HINT)
+                }
 
                 // 工作区与子代理的硬规则追加在用户提示之后，不覆盖用户自己的设置
                 appendLine()
@@ -444,6 +453,20 @@ private const val SECRET_HYGIENE_RULE = """
 - 永远不要把 token、密码、密钥写进 git remote URL、命令行参数、代码、日志或配置文件。
 - 需要认证时，从环境变量或权限受控的本地文件读取，不要在输出里回显它的值。
 - 看到仓库配置、脚本或日志里出现明文凭据，先提示用户轮换，再继续手上的事。
+"""
+
+/**
+ * 用户插话之后的续做提示。
+ *
+ * 插话会让这一轮在步骤边界让出，回复被切成两段，模型看到自己「说到一半就停了」，
+ * 容易从头再来一遍：重复已经做过的读取和命令，把已经改好的东西又改回去。
+ * 这段提示只在这一轮出现，讲清楚上一段是中途停下的、接着做。
+ */
+private const val INTERJECTION_HINT = """
+【接着做】上一条回复是被用户插话打断的，停下时任务还没做完（工具和后台任务都已经跑完，结论还没给）。
+- 先把用户插进来的这句话处理掉。
+- 然后接着把原来的任务做完：不要从头重来，不要重复已经做过的读取、命令和修改。
+- 已经拿到的结果以对话历史里的工具输出为准，不要再查一遍。
 """
 
 /** 追加在子代理系统提示末尾：说明它此刻的身份与权限边界 */

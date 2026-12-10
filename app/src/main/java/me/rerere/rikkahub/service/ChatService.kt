@@ -115,6 +115,10 @@ private const val TAG = "ChatService"
 /** 用户按「继续」时投给模型的那条提示在收件箱里的 key */
 private const val CONTINUE_NOTICE_KEY = "continue"
 
+/** 通知已经进队列但这一轮还开不起来时，隔一会儿重试几次 */
+private const val NOTICE_DISPATCH_RETRY_MS = 3_000L
+private const val NOTICE_DISPATCH_RETRIES = 5
+
 // 一轮回复里连续调用工具可以跑很久，每隔这么久把已经执行完的步骤落一次库
 private val TurnCheckpointInterval = 30.seconds
 
@@ -749,7 +753,7 @@ class ChatService(
         val loaded = sessionManager.get(conversationId)
         if (loaded != null) {
             loaded.inbox.post(key, notice)
-            dispatchInbox(conversationId)
+            if (dispatchInbox(conversationId) == null) retryDispatch(conversationId)
             return
         }
         // 会话被回收了：数据库里还在就重新加载再投递，让后台任务完成时能把它叫回来；
@@ -758,7 +762,22 @@ class ChatService(
             if (!conversationRepo.existsConversationById(conversationId)) return@launch
             val session = sessionManager.getOrCreate(conversationId)
             session.inbox.post(key, notice)
-            dispatchInbox(conversationId)
+            if (dispatchInbox(conversationId) == null) retryDispatch(conversationId)
+        }
+    }
+
+    /**
+     * 通知已经在收件箱里，但这一轮眼下开不起来（正在收尾、正在压缩、刚出错暂停）。
+     *
+     * 生成结束时会再派一次，可压缩、失败、被取消这几条路径都可能把它错过，
+     * 通知就一直躺在队列里，模型再也不会被叫起来。这里隔几秒补派几次。
+     */
+    private fun retryDispatch(conversationId: Uuid) {
+        appScope.launch {
+            repeat(NOTICE_DISPATCH_RETRIES) {
+                delay(NOTICE_DISPATCH_RETRY_MS)
+                if (dispatchInbox(conversationId) != null) return@launch
+            }
         }
     }
 
@@ -1071,7 +1090,15 @@ class ChatService(
             } else {
                 null
             }
-            val turn = requestFactory.createContext(settings, conversation, subAgentHost)
+            // 上一轮是不是被用户插话打断的：是的话这一轮要接着做，不能从头重来
+            val interruptedByUser = session.interruptedByUser
+            session.interruptedByUser = false
+            val turn = requestFactory.createContext(
+                settings = settings,
+                conversation = conversation,
+                subAgentHost = subAgentHost,
+                interruptedByUser = interruptedByUser,
+            )
             senderName = if (turn.assistant.useAssistantAvatar) {
                 turn.assistant.name.ifEmpty { context.getString(R.string.assistant_page_default_assistant) }
             } else {
@@ -1176,6 +1203,10 @@ class ChatService(
             }
 
             val reason = checkNotNull(finishReason)
+            // 让出给用户：下一轮要把「接着做原来的任务」写进提示词，避免它从头重来
+            if (reason == AgentFinishReason.YieldedToUser && session.inbox.hasPendingAnsweringMessage) {
+                session.interruptedByUser = true
+            }
             // 等待审批或让出给用户时这一轮还没结束，标题、建议和记忆整理等这一轮真正结束再做。
             // 子代理的标题由主助手分配任务时给定，也不生成建议
             if (reason !is AgentFinishReason.AwaitingApproval &&

@@ -68,6 +68,9 @@ internal fun expectMillisOf(seconds: Double?): Long = when {
     else -> (seconds * 1000).toLong().coerceIn(MIN_EXPECT_MILLIS, MAX_EXPECT_MILLIS)
 }
 
+/** 任务结束后先别急着退出前台服务: 让被叫起来的那一轮先申请到自己的前台服务 */
+private const val FOREGROUND_HANDOFF_MS = 5_000L
+
 enum class BackgroundShellStatus {
     RUNNING,
     EXITED,
@@ -356,7 +359,13 @@ class BackgroundShellManager(
         // 结束通知已经代替了「到点该看一眼」的提醒, 两条一起发只会让模型重复处理
         _tasks.value[id]?.let { task -> withdrawNotice(task.conversationId, deadlineNoticeKey(id)) }
         handle.exited.complete(Unit)
-        BackgroundShellForegroundService.release(context, id)
+        // 结束通知会叫起下一轮，而那一轮自己要申请前台服务。这里立刻释放会让进程掉回后台，
+        // Android 12+ 在后台再启动前台服务会被系统拒绝，那一轮就被冻结了 ——
+        // 表现出来就是「任务已经结束，AI 却再也没动」。留一点时间给下一轮把手接过去。
+        timerScope.launch {
+            delay(FOREGROUND_HANDOFF_MS)
+            BackgroundShellForegroundService.release(context, id)
+        }
     }
 
     private fun readNewOutput(handle: Handle, finished: Boolean): Pair<String, Long> {

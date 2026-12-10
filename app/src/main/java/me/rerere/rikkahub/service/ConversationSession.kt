@@ -255,6 +255,15 @@ class ConversationSession(
     @Volatile
     var autoCompressedReplyId: Uuid? = null
 
+    /**
+     * 上一轮是被用户插话打断的（回复说到一半让出）。
+     *
+     * 下一轮开始时要读走它，并在系统提示里告诉模型接着做原来的任务：
+     * 否则模型看到自己「说到一半就停了」，容易从头再来一遍。
+     */
+    @Volatile
+    var interruptedByUser: Boolean = false
+
     val isInUse: Boolean
         get() = refCount.get() > 0 || _generationJob.value != null ||
             inbox.state.value.items.isNotEmpty()
