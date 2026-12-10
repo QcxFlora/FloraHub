@@ -470,7 +470,7 @@ private fun buildDeadlineNotice(task: BackgroundShellTask): UIMessagePart.Notice
 }
 
 /** 30s / 0.3s: 整秒不带小数点 */
-private fun formatSeconds(millis: Long): String =
+internal fun formatSeconds(millis: Long): String =
     if (millis % 1000 == 0L) "${millis / 1000}s" else "${millis / 1000.0}s"
 
 private fun buildNotice(context: Context, task: BackgroundShellTask, tail: String): UIMessagePart.Notice {

@@ -12,6 +12,9 @@ import me.rerere.ai.provider.TextGenerationResult
 import me.rerere.ai.util.json
 import kotlin.time.Clock
 
+/** 复读被截断时留在思考末尾的标记：用户看得出这里截过，下一轮也不会接着复读 */
+private const val REASONING_LOOP_MARKER = "\n…（思考出现重复，已截断）"
+
 /**
  * 将 Provider 产生的通用流事件合并为一条 [UIMessage]。
  *
@@ -60,6 +63,9 @@ class StreamChunkHandler(private val model: Model? = null) {
     private val reasoningPartIndexes = mutableMapOf<String, Int>()
     private val imagePartIndexes = mutableMapOf<String, Int>()
     private val serverToolInputBuffers = mutableMapOf<String, StringBuilder>()
+
+    // 思考已经判定为复读：之后的分片不再累积，见 [ReasoningLoopGuard]
+    private var reasoningLoopStopped = false
 
     /**
      * 将一个 [chunk] 合并进消息列表末尾的助手消息，并返回新的消息列表。
@@ -127,19 +133,31 @@ class StreamChunkHandler(private val model: Model? = null) {
 
             is StreamChunk.ReasoningDelta -> {
                 val index = reasoningPartIndexes[chunk.id]
-                if (index == null || parts.getOrNull(index) !is UIMessagePart.Reasoning) {
+                val existing = (parts.getOrNull(index ?: -1) as? UIMessagePart.Reasoning)?.reasoning
+                // 判定为复读之后不再累积：复读的内容会被存进消息，下一轮继续喂给模型，越陷越深
+                val added = when {
+                    reasoningLoopStopped -> ""
+                    ReasoningLoopGuard.isLooping(existing.orEmpty() + chunk.text) -> {
+                        reasoningLoopStopped = true
+                        REASONING_LOOP_MARKER
+                    }
+                    else -> chunk.text
+                }
+                if (index == null || existing == null) {
                     copy(parts = parts + UIMessagePart.Reasoning(
-                        reasoning = chunk.text,
+                        reasoning = added,
                         createdAt = Clock.System.now(),
                         finishedAt = null,
                         metadata = chunk.metadata,
                         reasoningType = chunk.reasoningType,
                     )).also { reasoningPartIndexes[chunk.id] = parts.size }
+                } else if (added.isEmpty()) {
+                    this
                 } else {
                     copy(parts = parts.toMutableList().apply {
                         val reasoning = get(index) as UIMessagePart.Reasoning
                         set(index, reasoning.copy(
-                            reasoning = reasoning.reasoning + chunk.text,
+                            reasoning = reasoning.reasoning + added,
                             metadata = chunk.metadata ?: reasoning.metadata,
                             reasoningType = chunk.reasoningType,
                         ))

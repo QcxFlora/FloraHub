@@ -19,6 +19,7 @@ import me.rerere.rikkahub.service.BackgroundShellManager
 import me.rerere.rikkahub.service.BackgroundShellTask
 import me.rerere.rikkahub.service.MAX_EXPECT_MILLIS
 import me.rerere.rikkahub.service.expectMillisOf
+import me.rerere.rikkahub.service.formatSeconds
 import me.rerere.rikkahub.utils.generateUnifiedDiff
 import me.rerere.workspace.WorkspaceCapabilities
 import me.rerere.workspace.WorkspaceFileEntry
@@ -70,8 +71,8 @@ suspend fun createWorkspaceTools(
             add(createWriteFileTool(workspaceId, layout, ::needsApproval, workspaceRepository))
             add(createEditFileTool(workspaceId, layout, ::needsApproval, workspaceRepository))
         }
+        add(createShellTool(workspaceId, layout, ::needsApproval, workspaceRepository, shellCwd, background))
         if (background != null) {
-            add(createShellTool(workspaceId, layout, ::needsApproval, shellCwd, background))
             add(createShellListTool(background))
             add(createShellOutputTool(background))
             add(createShellKillTool(background))
@@ -236,8 +237,10 @@ private fun createShellTool(
     workspaceId: String,
     layout: WorkspaceLayout,
     needsApproval: (String) -> Boolean,
+    workspaceRepository: WorkspaceRepository,
     defaultCwd: String? = null,
-    background: BackgroundShell,
+    /** 支持后台命令时交给它；不支持就同步跑完把结果给出去，模型看到的是同一个工具 */
+    background: BackgroundShell?,
 ) = Tool(
     name = "workspace_shell",
     description = buildString {
@@ -249,19 +252,17 @@ private fun createShellTool(
             append("Defaults to '$defaultCwd'. ")
         }
         append(
-            "Commands always run in the background: you get a task id immediately and the command keeps " +
-                "running after this turn ends. There is no foreground mode and nothing ever blocks this turn. " +
-                "Read what it printed with workspace_shell_output, list everything you started with " +
-                "workspace_shell_list, stop one with workspace_shell_kill. "
-        )
-        append("Requires Rootfs to be installed and ready. ")
-        append(
-            "Give every command an expect_seconds: the time you expect it to take. When that time passes and the " +
-                "command is still running you get a notice asking you to look at it, so you never have to poll " +
-                "or sleep to wait. For a command that must not block you, pass 0.3: you are pinged almost " +
-                "immediately, can confirm it started, and then go on with other work while it keeps running. " +
+            "Give every command an expect_seconds: how long you expect it to take (0.3 to " +
+                "${MAX_EXPECT_MILLIS / 1000}). The result tells you the command's `status`: " +
+                "when it is `exited` the output and exit code are in the same result and you can carry on; " +
+                "when it is still `running` you get a task id and the command keeps going after this turn ends, " +
+                "and you are woken up by a notice when it finishes or when expect_seconds passes. " +
+                "So never poll or sleep to wait. For a command that must not block you, pass 0.3: you are " +
+                "pinged almost immediately, can confirm it started, and go on with other work while it runs. " +
+                "While a task is running, read more of its output with workspace_shell_output, list your tasks " +
+                "with workspace_shell_list, and stop one with workspace_shell_kill. " +
                 "When you have nothing useful to do until a command finishes, end your turn: say what is still " +
-                "running and that you will continue when it is done. The notice will wake you up automatically. " +
+                "running and that you will continue when it is done. " +
                 "Give every command a short description so the task list stays readable."
         )
     },
@@ -308,13 +309,12 @@ private fun createShellTool(
         )
     },
     needsApproval = { needsApproval("workspace_shell") },
-    // 命令交给后台任务后就结束这一轮：用户不用等命令跑完就能继续发消息
-    yieldsTurn = true,
+    // 只有把命令交给后台任务时才让出这一轮：同步执行的结果已经在手里，接着往下做就行
+    yieldsTurn = background != null,
     execute = {
         val params = it.jsonObject
         val command = params.string("command") ?: error("command is required")
         val cwd = layout.relativeToWorkspace(params.string("cwd") ?: defaultCwd.orEmpty())
-        // 只有后台一种执行方式：没有前台开关，命令就不可能占住这一轮对话
         val expectSeconds = params["expect_seconds"]?.jsonPrimitive?.doubleOrNull
             ?: error(
                 "expect_seconds is required: how long you expect this command to run before you want to be " +
@@ -322,20 +322,64 @@ private fun createShellTool(
                     "maximum ${MAX_EXPECT_MILLIS / 1000})."
             )
         val expectMillis = expectMillisOf(expectSeconds)
-        val output = background.manager.start(
-            background.conversationId,
-            workspaceId,
-            command,
-            cwd,
-            title = params.string("description").orEmpty(),
-            expectMillis = expectMillis,
-        ).toJson {
-            put("expectSeconds", expectMillis / 1000.0)
-            put("wakeUpAt", System.currentTimeMillis() + expectMillis)
+        val title = params.string("description").orEmpty()
+        val payload = if (background != null) {
+            background.manager.start(
+                conversationId = background.conversationId,
+                workspaceId = workspaceId,
+                command = command,
+                cwd = cwd,
+                title = title,
+                expectMillis = expectMillis,
+            ).toJson {
+                put("expectSeconds", expectMillis / 1000.0)
+                put("wakeUpAt", System.currentTimeMillis() + expectMillis)
+            }
+        } else {
+            // 这个后端没有后台命令: 同步跑完直接给出结果。工具名、参数和结果里的 status/output
+            // 都和后台模式一样, 模型不需要知道自己落在哪种执行方式上
+            runInForeground(workspaceRepository, workspaceId, command, cwd, expectMillis)
         }
-        listOf(UIMessagePart.Text(output.toString()))
+        listOf(UIMessagePart.Text(payload.toString()))
     },
 )
+
+/**
+ * 没有后台命令的工作区里同步执行一条命令。
+ *
+ * [expectMillis] 既是预期也是上限：超过就停掉，把已经拿到的输出交给模型，
+ * 否则一条卡住的命令会把整轮对话一直占着。
+ */
+private suspend fun runInForeground(
+    workspaceRepository: WorkspaceRepository,
+    workspaceId: String,
+    command: String,
+    cwd: String,
+    expectMillis: Long,
+): kotlinx.serialization.json.JsonObject {
+    val startedAt = System.currentTimeMillis()
+    val result = workspaceRepository.executeCommand(
+        id = workspaceId,
+        command = command,
+        cwd = cwd,
+        timeoutMillis = expectMillis,
+    )
+    return buildJsonObject {
+        put("status", if (result.timedOut) "killed" else "exited")
+        put("exitCode", result.exitCode)
+        put("output", listOf(result.stdout, result.stderr).filter { it.isNotBlank() }.joinToString("\n"))
+        put("elapsedSeconds", (System.currentTimeMillis() - startedAt) / 1000)
+        put("expectSeconds", expectMillis / 1000.0)
+        if (result.timedOut) {
+            put(
+                "note",
+                "Stopped after ${formatSeconds(expectMillis)} because you expected it to take that long. " +
+                    "Split it into smaller commands or give a larger expect_seconds."
+            )
+        }
+        if (result.truncated) put("truncated", true)
+    }
+}
 
 private fun createShellListTool(background: BackgroundShell) = Tool(
     name = "workspace_shell_list",

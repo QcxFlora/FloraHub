@@ -124,7 +124,9 @@ class WorkspaceReminderTransformer(
         }
 
     private companion object {
-        const val MAX_AGENTS_BYTES = 64L * 1024
+        // 一次最多读这么多：64KB 的 AGENTS.md 每一步都塞进系统提示，
+        // 长对话里上下文被它挤满，模型反而更容易绕圈子
+        const val MAX_AGENTS_BYTES = 16L * 1024
         const val MAX_OS_RELEASE_BYTES = 16L * 1024
         val OS_RELEASE_PATHS = listOf("/etc/os-release", "/usr/lib/os-release")
     }
@@ -220,16 +222,11 @@ private fun buildWorkspacePrompt(
             "or list the commands you started."
     )
     appendLine(
-        "- Every `workspace_shell` call needs an `expect_seconds`: how long you think the command should take. " +
-            "When that time passes and the command is still running you are woken up with a notice to check it, " +
-            "so you never sleep or poll to wait. Pass 0.3 for a command that must not block you: the wake-up only " +
-            "confirms it started and you can carry on with other work while it keeps running."
-    )
-    appendLine(
-        "- Commands always run in the background: never append `&` to keep one alive. You get a task id immediately, " +
-            "and when the command finishes you are notified with its exit code and the last lines of its output, " +
-            "so do not poll it; keep working on anything that does not depend on it, or end your reply if there is " +
-            "nothing else to do."
+        "- Every `workspace_shell` call needs an `expect_seconds`: how long you expect it to take. The result says " +
+            "whether the command already `exited` (its output and exit code are right there) or is still `running` " +
+            "(you get a task id, and a notice wakes you when it finishes or when expect_seconds passes). " +
+            "Never sleep or poll to wait. Pass 0.3 for a command that must not block you: the ping just confirms " +
+            "it started and you carry on with other work. Never append `&`; commands are already detached."
     )
     appendLine(
         "- Prefer `workspace_shell` for tasks that standard Unix tools handle well, and prefer `workspace_edit_file` for targeted edits over rewriting whole files."
