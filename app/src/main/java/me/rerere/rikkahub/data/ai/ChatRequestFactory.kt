@@ -25,7 +25,6 @@ import me.rerere.ai.ui.limitContext
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.ai.prompts.buildMemoryPrompt
 import me.rerere.rikkahub.data.ai.tools.ChatToolFactory
-import me.rerere.rikkahub.data.ai.tools.SubAgentHost
 import me.rerere.rikkahub.data.ai.transformers.Base64ImageToLocalFileTransformer
 import me.rerere.rikkahub.data.ai.transformers.DocumentAsPromptTransformer
 import me.rerere.rikkahub.data.ai.transformers.InputMessageTransformer
@@ -72,10 +71,6 @@ class ChatTurnContext(
     val model: Model,
     val providerSetting: ProviderSetting,
     val conversationId: Uuid,
-    /** 是否是子代理会话：子代理是执行器，不继承主 AI 的提示词 */
-    val isSubAgent: Boolean = false,
-    /** 用量记到哪个会话：子代理的消耗算到父会话头上，统计里不会多出一堆孤立条目 */
-    val billingConversationId: Uuid? = null,
     val conversationSystemPrompt: String?,
     val workspaceCwd: String?,
     val memories: List<MemoryFile>,
@@ -125,7 +120,6 @@ class ChatRequestFactory(
     suspend fun createContext(
         settings: Settings,
         conversation: Conversation,
-        subAgentHost: SubAgentHost? = null,
         interruptedByUser: Boolean = false,
     ): ChatTurnContext {
         // 模型、思考级别、搜索、工具等以会话上固定的配置为准
@@ -139,9 +133,6 @@ class ChatRequestFactory(
             model = model,
             providerSetting = provider,
             conversationId = conversation.id,
-            isSubAgent = conversation.parentConversationId != null,
-            // 子代理的花费算到父会话，统计里不会多出一堆孤立的子代理条目
-            billingConversationId = conversation.parentConversationId,
             conversationSystemPrompt = conversation.customSystemPrompt,
             workspaceCwd = conversation.workspaceCwd,
             memories = if (assistant.enableMemory) memoryRepository.getFiles(assistant.memoryId) else emptyList(),
@@ -152,7 +143,6 @@ class ChatRequestFactory(
                 model = model,
                 conversationId = conversation.id,
                 workspaceCwd = conversation.workspaceCwd,
-                subAgentHost = subAgentHost,
             ),
         )
     }
@@ -176,8 +166,7 @@ class ChatRequestFactory(
                 UsageTag(
                     UsageSource.CHAT,
                     turn.assistant.id,
-                    // 子代理的用量记到父会话，统计里不会多出孤立的子代理条目
-                    turn.billingConversationId ?: turn.conversationId,
+                    turn.conversationId,
                 ),
             ),
             providerSetting = turn.providerSetting,
@@ -306,21 +295,9 @@ class ChatRequestFactory(
                     } else {
                         assistant.systemPrompt
                     }
-                // 子代理提醒放在最前面：长提示词里放在末尾容易被模型忽略
-                if (!turn.isSubAgent && turn.tools.any { it.name == "spawn_subagent" }) {
-                    appendLine(SUB_AGENT_URGENT)
-                }
-
                 // 子代理也继承主 AI 的提示词：那是用户配置的规范与偏好，本来就该遵守。
                 if (effectiveSystemPrompt.isNotBlank()) {
                     append(effectiveSystemPrompt)
-                }
-
-                // 但「先列待办、等用户确认」这类对话层约束必须压掉，
-                // 否则子代理会停下来问「回一句开始我就跑」，永远不推进。
-                if (turn.isSubAgent) {
-                    appendLine()
-                    append(SUB_AGENT_EXECUTOR_RULE)
                 }
 
                 appendLine()
@@ -338,13 +315,9 @@ class ChatRequestFactory(
                     append(INTERJECTION_HINT)
                 }
 
-                // 工作区与子代理的硬规则追加在用户提示之后，不覆盖用户自己的设置
+                // 工作区硬规则追加在用户提示之后，不覆盖用户自己的设置
                 appendLine()
                 append(APK_STAGING_GUIDE)
-                if (!turn.isSubAgent && turn.tools.any { it.name == "spawn_subagent" }) {
-                    appendLine()
-                    append(SUB_AGENT_GUIDE)
-                }
 
                 // 记忆
                 if (assistant.enableMemory) {
@@ -468,35 +441,6 @@ private const val APK_STAGING_GUIDE = """
 - 不要在 APK 文件夹里直接改文件，也不要把自己的产物写进去。
 """
 
-/**
- * 子代理开启时追加到系统提示。
- *
- * 只靠工具名和工具描述，模型几乎不会主动派活；这里把「派出去之后怎么用」写成操作细节。
- * 「什么时候该派」只放在开头那段 [SUB_AGENT_URGENT] 里，两处都写一遍会让模型把
- * 「必须派」当成死命令反复自问，长对话里尤其容易越绕越远。
- */
-private const val SUB_AGENT_GUIDE = """
-子代理的操作细节：
-- 子代理从空上下文开始，看不到这段对话。任务里必须写清目标、限制、以及你要它交回什么（结论、路径、数字）。
-- 派出去之后不要轮询等它。它跑完会把回复作为通知送到会话里，你下一轮接着做就行。
-- 写代码的活派出去之后必须验收：只派了一个子代理就你自己读一遍再审；派了多个就用 spawn_reviewer 派独立审核员复核，它只读只评。
-- 子代理如果回「要我开跑就说一声」「需要我开始吗」这类话，必须用 send_subagent_message 回一句「开始执行，别再确认」，不要直接关掉它。
-  关掉一个还能干活的子代理等于把活白扔了。
-- 确认它真的没进展（连续两轮只列计划、不调用任何工具），才调用 close_subagent 关掉。
-- 拿到需要的东西后立刻调用 close_subagent 关掉。不关会一直占用额度，系统每轮结束都会提醒你，直到你关掉为止。
-"""
-
-
-/** 放在系统提示最前面的短提醒，只讲「什么时候该派」，怎么派见 [SUB_AGENT_GUIDE] */
-private const val SUB_AGENT_URGENT = """
-【子代理】子代理有完整的读写和命令能力，能独立交付。要读 3 个以上文件、要探索一块还不熟的代码、
-要跑的命令输出可能超过 200 行，或者手上有一个边界清晰的子任务（新文件/模块、照现有实现复刻、
-补测试、修隔离的 bug），就派给它，不要自己从头做。派了多个就按分工验收：只派一个自己读一遍再审，
-派了多个用 spawn_reviewer 派独立审核员复核。
-
-不要派：需要和你正在改的同一批文件保持一致的多点修改、需要你拍板的架构决策。
-"""
-
 /** 凭据安全：放在系统提示里，防止模型把 token 写进会被看见的地方 */
 private const val SECRET_HYGIENE_RULE = """
 凭据安全（硬规则）：
@@ -534,12 +478,3 @@ private const val INTERJECTION_HINT = """
 - 已经拿到的结果以对话历史里的工具输出为准，不要再查一遍。
 """
 
-/** 追加在子代理系统提示末尾：说明它此刻的身份与权限边界 */
-private const val SUB_AGENT_EXECUTOR_RULE = """
-你现在是子代理，被主助手派出来做事。
-
-- 你收到的消息就是任务指令，按你原本的规则处理即可，该确认就确认——主助手会回应你，它在你这边扮演用户的角色。
-- 你没有派子代理的权限：不要尝试调用 spawn_subagent。
-- 做完必须用文字交回结果：结论、文件路径、数字。只留工具调用不算交付。
-- 如果确实做不了，明确写清卡在哪、缺什么，不要沉默。
-"""

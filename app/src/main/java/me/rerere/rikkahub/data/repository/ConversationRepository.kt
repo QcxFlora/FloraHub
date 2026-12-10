@@ -321,18 +321,6 @@ class ConversationRepository(
         }.toMap()
     }
 
-    /** 主会话拉起的子代理，按创建顺序；父会话不存在时返回空 */
-    suspend fun getSubAgents(parentId: Uuid): List<Conversation> =
-        conversationDAO.getSubAgentsOf(parentId.toString()).map { entity ->
-            conversationEntityToConversation(entity, loadMessageNodes(entity.id))
-        }
-
-    /** 给聊天页的折叠面板用：只要标题和 id，不读消息节点 */
-    fun getSubAgentsFlow(parentId: Uuid): Flow<List<Conversation>> =
-        conversationDAO.getSubAgentsFlowOf(parentId.toString()).map { entities ->
-            entities.map { conversationEntityToConversation(it, emptyList()) }
-        }
-
     suspend fun insertConversation(conversation: Conversation) {
         database.withTransaction {
             conversationDAO.insert(

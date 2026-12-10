@@ -93,7 +93,9 @@ fun SettingPreferencesGeneralPage(vm: SettingVM = koinViewModel()) {
             LogSinkPrefs.setTreeUri(context, uri.toString())
             logTreeUri = uri.toString()
             logEnabled.value = true
-            AppLog.install(context, uri)
+            // AppLog 是单例，会一直持有 sink；这里必须传 applicationContext，
+            // 否则设置页关掉后 Activity 被单例拖住不释放
+            AppLog.install(context.applicationContext, uri)
             AppLog.write("I", "Settings", "日志落盘已开启")
         }
     }
@@ -123,20 +125,6 @@ fun SettingPreferencesGeneralPage(vm: SettingVM = koinViewModel()) {
                 }
             }
 
-            item {
-                CardGroup {
-                    switchItem(
-                        checked = settings.defaultEnableSubAgent,
-                        onCheckedChange = { enabled ->
-                            vm.updateSettings { it.copy(defaultEnableSubAgent = enabled) }
-                        },
-                        supportingContent = {
-                            Text("新会话默认允许 AI 拉起子代理；关掉后会话里不会出现派活工具")
-                        },
-                        headlineContent = { Text("默认启用子代理") },
-                    )
-                }
-            }
 
             item {
                 CardGroup {

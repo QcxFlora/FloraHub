@@ -56,6 +56,7 @@ fun Context.joinQQGroup(key: String?): Boolean {
         return true
     } catch (e: java.lang.Exception) {
         // 未安装手Q或安装的版本不支持
+        // discipline-ok: 呼起手Q失败只表示没装或版本不支持，这个返回值就是给调用方判断用的，不是吞异常
         return false
     }
 }

@@ -82,12 +82,6 @@ interface ConversationDAO {
     @Query("SELECT * FROM conversationentity WHERE id = :id")
     suspend fun getConversationById(id: String): ConversationEntity?
 
-    @Query("SELECT * FROM conversationentity WHERE parent_conversation_id = :parentId ORDER BY create_at ASC")
-    suspend fun getSubAgentsOf(parentId: String): List<ConversationEntity>
-
-    @Query("SELECT * FROM conversationentity WHERE parent_conversation_id = :parentId ORDER BY create_at ASC")
-    fun getSubAgentsFlowOf(parentId: String): Flow<List<ConversationEntity>>
-
     @Query("SELECT EXISTS(SELECT 1 FROM conversationentity WHERE id = :id)")
     suspend fun existsById(id: String): Boolean
 

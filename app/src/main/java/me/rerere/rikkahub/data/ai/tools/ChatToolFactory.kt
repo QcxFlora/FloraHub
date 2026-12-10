@@ -53,8 +53,6 @@ class ChatToolFactory(
         model: Model,
         conversationId: Uuid,
         workspaceCwd: String? = null,
-        // 只有主会话会传；子代理会话传 null，所以子代理不能再拉起子代理
-        subAgentHost: SubAgentHost? = null,
     ): List<Tool> {
         val workspaceTools =
             createWorkspaceToolsIfReady(assistant.workspaceId?.toString(), workspaceCwd, conversationId)
@@ -68,9 +66,6 @@ class ChatToolFactory(
             addAll(localTools.getTools(assistant.localTools))
             if (assistant.enableRecentChatsReference) {
                 addAll(createConversationTools(conversationRepository, assistant.id))
-            }
-            if (subAgentHost != null) {
-                addAll(createSubAgentTools(subAgentHost))
             }
             addAll(workspaceTools)
             if (assistant.enabledSkills.isNotEmpty()) {

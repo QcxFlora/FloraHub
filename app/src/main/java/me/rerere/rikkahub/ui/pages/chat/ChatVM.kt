@@ -83,9 +83,6 @@ class ChatVM(
     private val _conversationId: Uuid = Uuid.parse(id)
     val conversation: StateFlow<Conversation> = chatService.getConversationFlow(_conversationId)
 
-    // 这个会话拉起的子代理，聊天页折叠显示
-    val subAgents: StateFlow<List<Conversation>> = chatService.getSubAgentsFlow(_conversationId)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     var chatListInitialized by mutableStateOf(false) // 聊天列表是否已经滚动到底部
 
     // 聊天输入状态 - 保存在 ViewModel 中避免 TransactionTooLargeException
@@ -368,26 +365,6 @@ class ChatVM(
         if (content.isEmptyInputMessage()) return
 
         chatService.sendMessage(_conversationId, content, answer)
-    }
-
-    // 会话级的子代理开关：只改当前对话，不动助手
-    fun setSubAgentEnabled(enabled: Boolean) {
-        chatService.setSubAgentEnabled(_conversationId, enabled)
-    }
-
-    fun setSubAgentModel(modelId: Uuid?) {
-        chatService.setSubAgentModel(_conversationId, modelId)
-    }
-
-    fun setMaxSubAgents(limit: Int) {
-        chatService.setMaxSubAgents(_conversationId, limit)
-    }
-
-    /** 停止子代理 = 销毁它的会话，连带停掉正在跑的那一轮 */
-    fun stopSubAgent(subAgentId: Uuid) {
-        viewModelScope.launch {
-            chatService.deleteConversation(subAgentId)
-        }
     }
 
     fun handleMessageEdit(parts: List<UIMessagePart>, messageId: Uuid) {

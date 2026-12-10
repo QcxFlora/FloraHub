@@ -52,9 +52,6 @@ import me.rerere.rikkahub.data.ai.TranslationHandler
 import me.rerere.rikkahub.data.ai.mcp.McpManager
 import me.rerere.rikkahub.data.ai.prompts.buildCompressPrompt
 import me.rerere.rikkahub.data.ai.tools.InvalidMcpServerNamesException
-import me.rerere.rikkahub.data.ai.tools.DEFAULT_MAX_SUB_AGENTS
-import me.rerere.rikkahub.data.ai.tools.SubAgentHost
-import me.rerere.rikkahub.data.ai.tools.SubAgentSummary
 import me.rerere.rikkahub.data.ai.tools.shouldUseExternalWebSearch
 import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.datastore.getCurrentAssistant
@@ -258,173 +255,10 @@ class ChatService(
         }
     }
 
-    /**
-     * 主会话拉起子代理的入口。子代理会话不会拿到这个实现，
-     * 所以子代理里没有 spawn_subagent 工具，不能再往下套一层。
-     */
-    private inner class SubAgentHostImpl(private val parentId: Uuid) : SubAgentHost {
-        override suspend fun spawn(task: String, title: String): SubAgentSummary {
-            // 父会话这一轮正在跑，直接读内存状态，不走会拿锁的 withLoadedSession
-            val parent = sessionManager.get(parentId)?.state?.value
-                ?: conversationRepo.getConversationById(parentId)
-                ?: error("Parent conversation $parentId not found")
-            val settings = settingsStore.awaitLoaded()
-            val assistant = settings.getStoredAssistantOf(parent)
-            // 数量上限：同时跑着的子代理不超过会话设置的数量，防止一口气开一堆
-            val limit = parent.maxSubAgents ?: DEFAULT_MAX_SUB_AGENTS
-            val running = conversationRepo.getSubAgents(parentId)
-                .count { sessionManager.get(it.id)?.isGenerating == true }
-            require(running < limit) {
-                "This conversation already has $running sub-agents running; the limit is $limit. " +
-                    "Wait for one to finish, or raise the limit in the chat input menu."
-            }
-            // 子代理模型：会话单独指定的 > 设置里的默认子代理模型 > 当前对话的模型
-            val modelId = parent.subAgentModelId
-                ?: settings.subAgentModelId
-                ?: settings.getChatModelOf(parent)?.id
-                ?: settings.fastModelId
-            val childId = Uuid.random()
-            val childTitle = title.trim().ifBlank { "子代理 ${childId.toString().take(4)}" }
-            val child = Conversation.ofId(
-                id = childId,
-                assistantId = parent.assistantId,
-                newConversation = true,
-            ).copy(
-                title = childTitle,
-                parentConversationId = parentId,
-                config = ConversationConfig(
-                    chatModelId = modelId,
-                    reasoningLevel = assistant.reasoningLevel,
-                    enableWebSearch = assistant.enableWebSearch,
-                    mcpServers = assistant.mcpServers,
-                    workspaceId = assistant.workspaceId,
-                    enabledSkills = assistant.enabledSkills,
-                ),
-            )
-            conversationRepo.insertConversation(child)
-            // 不等待：阻塞会把整个对话卡住，用户发消息还会把它一起取消。
-            // 子代理跑完会把回复作为通知送到主会话，下一轮就能看到。
-            this@ChatService.sendMessage(childId, listOf(UIMessagePart.Text(task)))
-            return SubAgentSummary(
-                id = childId,
-                title = childTitle,
-                running = true,
-                lastReply = null,
-            )
-        }
-
-        override suspend fun spawnReviewer(target: String, focus: String?): SubAgentSummary {
-            val task = buildString {
-                appendLine("你是代码审核员。只读代码，不修改任何文件。")
-                appendLine()
-                appendLine("审查对象：$target")
-                if (!focus.isNullOrBlank()) appendLine("重点关注：$focus")
-                appendLine()
-                appendLine("逐项检查：")
-                appendLine("- 逻辑错误、边界条件、资源释放")
-                appendLine("- 与周围代码的约定是否一致（命名、错误处理、日志）")
-                appendLine("- 是否存在占位实现、空捕获、静默降级、硬编码返回值")
-                appendLine("- 有没有漏掉的错误处理")
-                appendLine()
-                appendLine("输出问题清单，每条写「文件:行 — 问题 — 建议」。没有问题就明确说「未发现问题」。")
-                appendLine("不要修改文件，不要贴补丁。")
-            }
-            return spawn(task = task, title = "审核：${target.take(24)}")
-        }
-
-        override suspend fun list(): List<SubAgentSummary> =
-            conversationRepo.getSubAgents(parentId).map { it.toSubAgentSummary() }
-
-        override suspend fun read(id: Uuid): SubAgentSummary? {
-            val child = conversationRepo.getConversationById(id) ?: return null
-            if (child.parentConversationId != parentId) return null
-            return child.toSubAgentSummary()
-        }
-
-        override suspend fun close(id: Uuid) {
-            val child = conversationRepo.getConversationById(id)
-                ?: return
-            check(child.parentConversationId == parentId) {
-                "Conversation $id is not a sub-agent of $parentId"
-            }
-            // 先停再删：正在跑的不能留着继续烧额度
-            if (sessionManager.get(id)?.isGenerating == true) {
-                stopGeneration(id)
-            }
-            deleteConversation(id)
-        }
-
-        override suspend fun sendMessage(id: Uuid, message: String): String {
-            val child = conversationRepo.getConversationById(id)
-                ?: error("子代理会话不存在：$id")
-            check(child.parentConversationId == parentId) {
-                "Conversation $id is not a sub-agent of $parentId"
-            }
-            // 不等待：阻塞的工具调用会把整个对话卡住，用户发消息还会把它一起取消。
-            // 子代理的回复会作为通知送到主会话，下一轮就能看到。
-            this@ChatService.sendMessage(id, listOf(UIMessagePart.Text(message)))
-            return "已发送；子代理的回复会作为通知送到这个会话"
-        }
-
-        private fun Conversation.toSubAgentSummary(): SubAgentSummary = SubAgentSummary(
-            id = id,
-            title = title,
-            running = sessionManager.get(id)?.isGenerating == true,
-            // 取最后一条有正文的助手消息：跑完多轮工具调用后，最后一条往往只有工具调用，
-            // 直接取最后一条会得到空串，界面和工具结果里就成了 (no reply)
-            lastReply = currentMessages
-                .filter { it.role == MessageRole.ASSISTANT }
-                .mapNotNull { message -> message.toText()?.takeIf { text -> text.isNotBlank() } }
-                .lastOrNull(),
-            // 让主 AI 能看见子代理此刻在干什么，否则它只能盲猜，猜不到就关掉
-            currentActivity = currentMessages
-                .lastOrNull { it.role == MessageRole.ASSISTANT }
-                ?.getTools()
-                ?.lastOrNull { tool -> !tool.isExecuted }
-                ?.let { tool -> "正在执行 ${tool.toolName}" },
-        )
-    }
-
     private fun onSessionGenerationFinished(session: ConversationSession, cause: Throwable?) {
         // 通知只在这一轮有效：模型已经看过并回应，之后从消息里抹掉，历史请求不再带上
         appScope.launch { clearNotices(session) }
 
-        // 子代理这一轮结束：把最终回复作为通知交回主会话。
-        // 主会话空闲时通知会立刻开一轮，模型据此向用户汇报；正在生成时在下一步取走。
-        session.state.value.parentConversationId?.let { parentId ->
-            val child = session.state.value
-            // 父会话已经回收（用户很久没看）就不通知了，getOrCreate 会凭空建一个空会话
-            if (sessionManager.get(parentId) == null) return@let
-            appScope.launch {
-                val reply = child.currentMessages
-                    .filter { it.role == MessageRole.ASSISTANT }
-                    .mapNotNull { message -> message.toText()?.takeIf { text -> text.isNotBlank() } }
-                    .lastOrNull()
-                postNotice(
-                    conversationId = parentId,
-                    key = "subagent-${child.id}",
-                    notice = UIMessagePart.Notice(
-                        title = "",
-                        text = buildString {
-                            appendLine("<subagent_notice>")
-                            appendLine("Sub-agent `${child.id}` (${child.title}) has finished.")
-                            appendLine("Its final reply:")
-                            appendLine(reply?.takeIf { it.isNotBlank() } ?: "(no reply)")
-                            append("</subagent_notice>")
-                        },
-                    ),
-                )
-                // 不在这里删：子代理留给主 AI 自己调 close_subagent 关，
-                // 也方便点开回看；每轮结束会提醒它还有哪些没关
-            }
-        }
-        // 主会话结束后不删子代理会话：它们要能点开回看，
-        // 列表里通过 parentConversationId 过滤掉，不会混进用户自己的对话。
-        //
-        // 这里不要再往 inbox 塞「还有子代理没关」的提醒：
-        // 那段逻辑每轮结束都 post 一条，sendQueuedNotices 看到队列非空就再起一轮，
-        // 于是自己喂自己无限循环，主 AI 被反复激活、只说空话，
-        // 真正的「子代理完成」通知反而一直排在队列里发不出去。
         // 取消只来自停止（已自行暂停）或删除，这里再暂停会盖掉停止后用户发送时恢复的队列
         if (cause != null && cause !is CancellationException) session.inbox.pause()
         if (session.state.value.isAwaitingToolApproval) {
@@ -600,9 +434,6 @@ class ChatService(
 
     // ---- 发送消息 ----
 
-    /** 主会话下的子代理，聊天页折叠面板用 */
-    fun getSubAgentsFlow(conversationId: Uuid): Flow<List<Conversation>> =
-        conversationRepo.getSubAgentsFlow(conversationId)
 
     fun getInboxFlow(conversationId: Uuid): StateFlow<InboxState> =
         sessionManager.getInboxFlow(conversationId)
@@ -689,27 +520,6 @@ class ChatService(
         )
         session.inbox.resume()
         dispatchInbox(conversationId)
-    }
-
-    /** 会话级子代理开关：只影响当前对话，不写回助手 */
-    fun setSubAgentEnabled(conversationId: Uuid, enabled: Boolean) {
-        appScope.launch {
-            mutate(conversationId) { it.copy(subAgentEnabled = enabled) }
-        }
-    }
-
-    /** 子代理模型；null 表示跟随当前对话的模型 */
-    fun setSubAgentModel(conversationId: Uuid, modelId: Uuid?) {
-        appScope.launch {
-            mutate(conversationId) { it.copy(subAgentModelId = modelId) }
-        }
-    }
-
-    /** 同时运行的子代理上限 */
-    fun setMaxSubAgents(conversationId: Uuid, limit: Int) {
-        appScope.launch {
-            mutate(conversationId) { it.copy(maxSubAgents = limit.coerceIn(1, 10)) }
-        }
     }
 
     fun sendMessage(conversationId: Uuid, content: List<UIMessagePart>, answer: Boolean = true) {
@@ -930,22 +740,6 @@ class ChatService(
         session.flush()
     }
 
-    /**
-     * 清掉已经交付完的子代理会话。
-     *
-     * 判据是「不在生成中」且「最后一条是助手回复」：还在跑、或者只排了任务没开始的不动。
-     */
-    private suspend fun cleanUpFinishedSubAgents(parentId: Uuid) {
-        val finished = conversationRepo.getSubAgents(parentId).filter { child ->
-            sessionManager.get(child.id)?.isGenerating != true &&
-                child.currentMessages.lastOrNull()?.role == MessageRole.ASSISTANT
-        }
-        finished.forEach { child ->
-            runCatching { deleteConversation(child.id) }
-                .onFailure { Log.w(TAG, "Failed to remove finished sub-agent ${child.id}", it) }
-        }
-    }
-
     private fun List<UIMessagePart.Notice>.toNoticeNode() =
         UIMessage(role = MessageRole.USER, parts = this).toMessageNode()
 
@@ -1082,21 +876,12 @@ class ChatService(
             // 中途压缩把检查点插在回复之后；重新生成较早的消息时后面还有别的节点，不压缩
             val canCompress = regenerateNodeId == null || conversation.messageNodes.lastOrNull()?.id == regenerateNodeId
 
-            // 主会话开启子代理时把入口交给工具；子代理会话不注入，避免无限套娃。
-            // 开关跟着会话走，null 表示跟随设置里的默认值
-            val subAgentEnabled = conversation.subAgentEnabled ?: settings.defaultEnableSubAgent
-            val subAgentHost = if (conversation.parentConversationId == null && subAgentEnabled) {
-                SubAgentHostImpl(conversationId)
-            } else {
-                null
-            }
             // 上一轮是不是被用户插话打断的：是的话这一轮要接着做，不能从头重来
             val interruptedByUser = session.interruptedByUser
             session.interruptedByUser = false
             val turn = requestFactory.createContext(
                 settings = settings,
                 conversation = conversation,
-                subAgentHost = subAgentHost,
                 interruptedByUser = interruptedByUser,
             )
             senderName = if (turn.assistant.useAssistantAvatar) {
@@ -1802,11 +1587,6 @@ class ChatService(
      * 还停在这个会话上的页面看到的是空会话，之后再发消息会新建记录，不会写回已删除的那条。
      */
     suspend fun deleteConversation(conversationId: Uuid) {
-        // 子代理跟着主对话走：先停下它们，再递归删掉
-        conversationRepo.getSubAgents(conversationId).forEach { child ->
-            stopGeneration(child.id)
-            deleteConversation(child.id)
-        }
         val session = sessionManager.getOrCreate(conversationId)
         discardQueuedMessages(session)
         session.replace(newConversation(conversationId), existsInDatabase = false) { previous ->
@@ -1970,8 +1750,6 @@ class ChatService(
 private fun UIMessage.endsWithExecutedTool(): Boolean =
     (parts.lastOrNull() as? UIMessagePart.Tool)?.isExecuted == true
 
-/** 等子代理回复的上限；超时把原因抛给模型，不让主会话一起卡死 */
-private const val SUB_AGENT_REPLY_TIMEOUT_MS = 5 * 60 * 1000L
 
     /**
      * 把图片描述固化进消息。

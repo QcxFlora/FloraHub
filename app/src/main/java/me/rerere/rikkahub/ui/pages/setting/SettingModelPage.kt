@@ -151,12 +151,6 @@ private fun ModelSettingsPage(settings: Settings, vm: SettingVM, contentPadding:
         providers = settings.providers,
         type = ModelType.CHAT,
     )
-    val subAgentModel = rememberModelListState(
-        modelId = settings.subAgentModelId,
-        providers = settings.providers,
-        type = ModelType.CHAT,
-    )
-
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = contentPadding,
@@ -249,39 +243,6 @@ private fun ModelSettingsPage(settings: Settings, vm: SettingVM, contentPadding:
             }
         }
         item {
-            val containerColor = MaterialTheme.colorScheme.primaryContainer
-            val contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-            CardGroup {
-                formItem(
-                    headlineContent = { Text("新对话默认开启子代理") },
-                    supportingContent = {
-                        Text("关掉时，每个新对话都要在输入框的加号菜单里单独打开；已经开始的对话各自记住自己的开关。")
-                    },
-                    trailingContent = {
-                        Switch(
-                            checked = settings.defaultEnableSubAgent,
-                            onCheckedChange = { enabled ->
-                                vm.updateSettings { latest -> latest.copy(defaultEnableSubAgent = enabled) }
-                            },
-                        )
-                    },
-                ) {}
-                formItem(
-                    headlineContent = { Text("子代理模型") },
-                    supportingContent = {
-                        Text("子代理默认使用的模型。会话里没单独指定、这里也没设置时，跟随当前对话的模型。")
-                    },
-                ) {
-                    ModelField(
-                        model = subAgentModel.currentModel,
-                        onClick = { subAgentModel.open() },
-                        placeholder = "跟随当前对话",
-                        onClear = { vm.updateSettings { latest -> latest.copy(subAgentModelId = null) } },
-                    )
-                }
-            }
-        }
-        item {
             val containerColor = MaterialTheme.colorScheme.secondaryContainer
             val contentColor = MaterialTheme.colorScheme.onSecondaryContainer
             CardGroup {
@@ -319,9 +280,6 @@ private fun ModelSettingsPage(settings: Settings, vm: SettingVM, contentPadding:
     }
     ModelListSheet(state = ocrModel) {
         vm.updateSettings { latest -> latest.copy(ocrModelId = it.id) }
-    }
-    ModelListSheet(state = subAgentModel) {
-        vm.updateSettings { latest -> latest.copy(subAgentModelId = it.id) }
     }
 }
 
