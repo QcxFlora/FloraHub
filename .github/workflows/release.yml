@@ -17,6 +17,9 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write   # 创建 Release 需要写权限
+    env:
+      # secrets 不能直接写进步骤的 if 表达式，先落到 job 级变量再判断
+      PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
 
     steps:
       - uses: actions/checkout@v4
@@ -132,6 +135,9 @@ jobs:
           files: dist/*
 
       - name: Upload to Google Play
+        # 没配置 Play 服务账号就跳过：这一步失败不代表出包失败，
+        # 否则每次发版都会显示构建失败，掩盖真正的问题
+        if: env.PLAY_SERVICE_ACCOUNT_JSON != ''
         uses: r0adkll/upload-google-play@v1
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
