@@ -292,14 +292,12 @@ private fun buildSshWorkspacePrompt(
     appendShellLine(shell)
     appendLine("- Available tools:")
     appendLine("  - `workspace_read_file`: read file contents.")
-    appendLine("  - `workspace_shell`: run shell commands on the remote machine (defaults to the workspace directory).")
+    // 命令只有后台一种执行方式, 而 SSH 后端还跑不了后台命令: 与其承诺一个每次调用都失败的
+    // `workspace_shell`, 不如把能力边界说清楚, 让模型直接告诉用户该在远程机器上做什么
     appendLine(
-        "- Every `workspace_shell` call needs an `expect_seconds`: how long you think the command should take. " +
-            "When that time passes and the command is still running you are woken up with a notice to check it. " +
-            "Pass 0.3 for a command that must not block you."
-    )
-    appendLine(
-        "- There are no file write or edit tools in this workspace. Create and modify files with `workspace_shell`, for example a quoted heredoc (`cat > file <<'EOF'`) for new content, or `sed`, `patch` or a short script for targeted edits. Prefer targeted edits over rewriting whole files."
+        "- You cannot run shell commands or change files in this workspace: commands here can only run as " +
+            "background tasks, and this remote backend does not support them yet. Read what you need, then tell " +
+            "the user which command to run on the remote machine instead of trying to run it yourself."
     )
     if (!cwd.isNullOrBlank()) {
         appendLine(

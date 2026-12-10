@@ -723,6 +723,30 @@ class AgentLoopTest {
         // 报错时列出真正的工具名，模型才有机会改对
         assertTrue(message.tool("call-1").outputText().contains("local_shell"))
     }
+
+    @Test
+    fun `a hand off tool that never started does not end the turn`() = runTest {
+        val tools = listOf(
+            Tool(name = "shell", description = "shell", yieldsTurn = true, execute = {
+                throw IllegalStateException("10 background commands are already running")
+            }),
+        )
+        provider.stream {
+            toolCall("call-1", "shell")
+            finish()
+        }
+        provider.stream {
+            text("sorry")
+            finish()
+        }
+
+        val finished = runToEnd(request(tools = tools)).finished()
+
+        // 任务没起来就没有「结束通知」，交出去这一轮只会停在报错上
+        assertEquals(AgentFinishReason.Completed, finished.reason)
+        assertEquals(2, provider.requests.size)
+        assertTrue(finished.message.tool("call-1").outputText().contains("10 background commands"))
+    }
 }
 
 /** 按调用顺序依次返回预设的响应，并记录每次请求 */

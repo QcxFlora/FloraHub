@@ -35,6 +35,9 @@ private const val TAG = "BackgroundShellManager"
 /** 每个会话同时运行的后台命令上限 */
 private const val MAX_RUNNING_PER_CONVERSATION = 10
 
+/** 每个会话保留多少条已经结束的任务记录; 再早的从任务列表里去掉, 日志文件还在 */
+private const val MAX_FINISHED_PER_CONVERSATION = 20
+
 /** 一次读取返回的输出上限; 新输出更多时只返回末尾, 其余留在日志文件里 */
 private const val MAX_OUTPUT_BYTES = 16 * 1024
 
@@ -202,6 +205,7 @@ class BackgroundShellManager(
         val handle = Handle(backgroundCommand)
         handles[id] = handle
         _tasks.update { it + (id to task) }
+        pruneFinished(conversationId)
         BackgroundShellForegroundService.acquire(context, id, conversationId)
         // 到点还没结束就叫醒模型检查一次: 它是「预期」而不是超时上限, 命令照常跑, 只是让模型有机会看一眼
         handle.deadlineJob = timerScope.launch {
@@ -222,12 +226,9 @@ class BackgroundShellManager(
         return task
     }
 
-    /** 读取上次之后的新输出; [waitMillis] 大于 0 时先等待命令结束, 超时后照常返回 */
-    suspend fun readOutput(conversationId: Uuid, id: String, waitMillis: Long = 0): BackgroundShellOutput {
+    /** 读取上次之后的新输出; 从不等待, 命令没结束就把已经打印的部分给出去 */
+    suspend fun readOutput(conversationId: Uuid, id: String): BackgroundShellOutput {
         val handle = requireHandle(conversationId, id)
-        if (waitMillis > 0) {
-            withTimeoutOrNull(waitMillis) { handle.exited.await() }
-        }
         return readMutex.withLock {
             // 先取状态再读日志: 状态已是结束时, 读到的就是全部输出
             val finished = handle.exited.isCompleted
@@ -374,6 +375,17 @@ class BackgroundShellManager(
         _noticeEvents.tryEmit(BackgroundShellNoticeEvent.Withdrawn(conversationId, key))
     }
 
+    /** 只留最近一批结束的任务: 不然任务列表会随会话越跑越长, 每次列出来都塞满历史 */
+    private fun pruneFinished(conversationId: Uuid) {
+        val finished = _tasks.value.values
+            .filter { it.conversationId == conversationId && it.status != BackgroundShellStatus.RUNNING }
+            .sortedBy { it.endedAt ?: it.startedAt }
+        if (finished.size <= MAX_FINISHED_PER_CONVERSATION) return
+        val dropped = finished.dropLast(MAX_FINISHED_PER_CONVERSATION).mapTo(HashSet()) { it.id }
+        _tasks.update { tasks -> tasks - dropped }
+        dropped.forEach(handles::remove)
+    }
+
     private fun requireTask(conversationId: Uuid, id: String): BackgroundShellTask =
         _tasks.value[id]?.takeIf { it.conversationId == conversationId }
             ?: throw IllegalArgumentException(
@@ -436,12 +448,12 @@ private fun buildStoppedNotice(context: Context, task: BackgroundShellTask): UIM
 private fun buildDeadlineNotice(task: BackgroundShellTask): UIMessagePart.Notice {
     val command = task.commandPreview()
     val seconds = task.elapsedMillis() / 1000
-    val expected = task.expectMillis / 1000.0
+    val expected = formatSeconds(task.expectMillis)
     val text = buildString {
         appendLine("<background_shell_notice>")
         appendLine(
             "Background command `${task.id}` is still running after ${seconds}s; you expected it to take " +
-                "${expected}s. It was not stopped: this is your scheduled check-in."
+                "$expected. It was not stopped: this is your scheduled check-in."
         )
         appendLine(
             "Read what it printed with workspace_shell_output (task_id `${task.id}`), " +
@@ -456,6 +468,10 @@ private fun buildDeadlineNotice(task: BackgroundShellTask): UIMessagePart.Notice
         text = text,
     )
 }
+
+/** 30s / 0.3s: 整秒不带小数点 */
+private fun formatSeconds(millis: Long): String =
+    if (millis % 1000 == 0L) "${millis / 1000}s" else "${millis / 1000.0}s"
 
 private fun buildNotice(context: Context, task: BackgroundShellTask, tail: String): UIMessagePart.Notice {
     val command = task.commandPreview()

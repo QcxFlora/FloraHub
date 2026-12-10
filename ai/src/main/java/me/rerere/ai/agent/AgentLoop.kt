@@ -24,6 +24,9 @@ import kotlin.time.TimeSource
 // 输出为空的工具会被当成没执行过，之后每一步都会再执行一次，所以换成占位文本
 private const val EMPTY_TOOL_OUTPUT = "(no output)"
 
+/** [errorOutput] 的前缀, 用来认出「工具没跑起来」 */
+private const val ERROR_OUTPUT_PREFIX = "{\"error\":"
+
 private class StreamChunkHandlingException(override val cause: Throwable) : RuntimeException(cause)
 
 internal class AgentLoop(
@@ -196,7 +199,7 @@ internal class AgentLoop(
             // 交给后台只决定这一轮要不要结束，不能把同一批里后面的调用丢掉：
             // 模型一次发多个调用时，漏掉的那些永远没有结果，下一轮既发不出去也接不下去，
             // 表现为「工具没运行、任务中断」，整条回复还可能因为悬空的调用被当成失败丢掉
-            if (isBackgroundHandOff(tool)) handedOff = true
+            if (isBackgroundHandOff(tool) && !output.isErrorOutput()) handedOff = true
         }
         return handedOff
     }
@@ -304,6 +307,12 @@ internal fun List<Tool>.resolveTool(name: String): Tool? {
 
 private fun errorOutput(error: String): List<UIMessagePart> =
     listOf(UIMessagePart.Text(buildJsonObject { put("error", error) }.toString()))
+
+// 工具压根没跑起来（参数不对、后台任务数到上限等）：这一轮不能交出去。
+// 交出去这一轮就结束了，而失败的任务不会再结束，也就不会有通知把模型叫回来，
+// 结果是对话停在一个报错上，看起来就是「调用没启动也没结束，任务中断」。
+private fun List<UIMessagePart>.isErrorOutput(): Boolean =
+    size == 1 && (this[0] as? UIMessagePart.Text)?.text?.startsWith(ERROR_OUTPUT_PREFIX) == true
 
 // 把本步的 usage 和生成耗时累加到之前步骤的统计上；接收者只带本步的 usage
 private fun UIMessage.withStepStats(stepBase: UIMessage, stepTime: Duration): UIMessage = copy(

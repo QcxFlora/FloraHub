@@ -29,7 +29,6 @@ import java.io.ByteArrayOutputStream
 import kotlin.uuid.Uuid
 import me.rerere.rikkahub.service.BackgroundShellStatus
 
-private const val SHELL_TIMEOUT_MAX_SECONDS = 600L
 private const val MAX_READ_FILE_BYTES = 8L * 1024 * 1024
 
 val WorkspaceToolDefaultApprovals: Map<String, Boolean> = mapOf(
@@ -59,7 +58,8 @@ suspend fun createWorkspaceTools(
     fun needsApproval(name: String) = resolveWorkspaceToolApproval(name, approvalOverrides)
 
     val shellCwd = cwd?.let(layout::relativeToWorkspace)
-    // 后台命令按会话归属, 没有会话时不提供
+    // 命令只有后台这一种：没有会话或后端不支持后台命令时不提供 shell 工具，
+    // 免得模型拿到一个每次调用都失败的壳
     val background = backgroundShellManager
         ?.takeIf { workspace.capabilities().backgroundShell }
         ?.let { manager -> conversationId?.let { BackgroundShell(manager, it) } }
@@ -70,8 +70,8 @@ suspend fun createWorkspaceTools(
             add(createWriteFileTool(workspaceId, layout, ::needsApproval, workspaceRepository))
             add(createEditFileTool(workspaceId, layout, ::needsApproval, workspaceRepository))
         }
-        add(createShellTool(workspaceId, layout, ::needsApproval, workspaceRepository, shellCwd, background))
         if (background != null) {
+            add(createShellTool(workspaceId, layout, ::needsApproval, shellCwd, background))
             add(createShellListTool(background))
             add(createShellOutputTool(background))
             add(createShellKillTool(background))
@@ -236,39 +236,34 @@ private fun createShellTool(
     workspaceId: String,
     layout: WorkspaceLayout,
     needsApproval: (String) -> Boolean,
-    workspaceRepository: WorkspaceRepository,
     defaultCwd: String? = null,
-    background: BackgroundShell? = null,
+    background: BackgroundShell,
 ) = Tool(
     name = "workspace_shell",
     description = buildString {
         append(
-            "Run a shell command in the assistant's bound workspace Rootfs. The workspace files area is mounted at ${layout.workspaceDir}. "
+            "Run a shell command in the assistant's bound workspace. The workspace files area is mounted at ${layout.workspaceDir}. "
         )
         append("Use cwd for a path relative to the workspace files root. ")
         if (!defaultCwd.isNullOrBlank()) {
             append("Defaults to '$defaultCwd'. ")
         }
-        if (background != null) {
-            append(
-                "Commands always run in the background: you get a task id immediately and the command keeps " +
-                    "running after this turn ends. Read what it printed with workspace_shell_output. "
-            )
-        }
+        append(
+            "Commands always run in the background: you get a task id immediately and the command keeps " +
+                "running after this turn ends. There is no foreground mode and nothing ever blocks this turn. " +
+                "Read what it printed with workspace_shell_output, list everything you started with " +
+                "workspace_shell_list, stop one with workspace_shell_kill. "
+        )
         append("Requires Rootfs to be installed and ready. ")
-        if (background != null) {
-            append(
-                "The conversation never waits for a command: you get a task id immediately and the user can " +
-                    "keep talking. Give every command an expect_seconds: the time you expect it to take. When that " +
-                    "time passes and the command is still running you get a notice asking you to look at it, so you " +
-                    "never have to poll or sleep to wait. For a command that must not block you, pass 0.3: you " +
-                    "are pinged almost immediately, can confirm it started, and then go on with other work while " +
-                    "it keeps running. Do not poll with workspace_shell_output or workspace_shell_list. When you have " +
-                    "nothing useful to do until a command finishes, end your turn: say what is still running and " +
-                    "that you will continue when it is done. The notice will wake you up automatically. " +
-                    "Give every command a short description so the task list stays readable. "
-            )
-        }
+        append(
+            "Give every command an expect_seconds: the time you expect it to take. When that time passes and the " +
+                "command is still running you get a notice asking you to look at it, so you never have to poll " +
+                "or sleep to wait. For a command that must not block you, pass 0.3: you are pinged almost " +
+                "immediately, can confirm it started, and then go on with other work while it keeps running. " +
+                "When you have nothing useful to do until a command finishes, end your turn: say what is still " +
+                "running and that you will continue when it is done. The notice will wake you up automatically. " +
+                "Give every command a short description so the task list stays readable."
+        )
     },
     parameters = {
         InputSchema.Obj(
@@ -296,43 +291,20 @@ private fun createShellTool(
                         }
                     )
                 })
-                put("timeout", buildJsonObject {
-                    put("type", "integer")
+                put("expect_seconds", buildJsonObject {
+                    put("type", "number")
                     put(
                         "description",
-                        buildString {
-                            append("Command timeout in seconds. Defaults to 30, max $SHELL_TIMEOUT_MAX_SECONDS.")
-                            if (background != null) append(" Ignored when running in the background.")
-                        }
+                        "Required. How long you expect this command to run before you want to be woken up to " +
+                            "check on it, in seconds. Minimum 0.3, maximum " +
+                            "${MAX_EXPECT_MILLIS / 1000}. When it elapses and the command is still running you " +
+                            "get a notice asking you to look at it, so you never have to poll or wait. " +
+                            "Use 0.3 for a command that must not block you: you are pinged right away, can " +
+                            "confirm it started, and can go on with other work while it keeps running."
                     )
                 })
-                if (background != null) {
-                    put("expect_seconds", buildJsonObject {
-                        put("type", "number")
-                        put(
-                            "description",
-                            "Required. How long you expect this command to run before you want to be woken up to " +
-                                "check on it, in seconds. Minimum 0.3, maximum " +
-                                "${MAX_EXPECT_MILLIS / 1000}. When it elapses and the command is still running you " +
-                                "get a notice asking you to look at it, so you never have to poll or wait. " +
-                                "Use 0.3 for a command that must not block you: you are pinged right away, can " +
-                                "confirm it started, and can go on with other work while it keeps running."
-                        )
-                    })
-                    put("run_in_background", buildJsonObject {
-                        put("type", "boolean")
-                        put(
-                            "description",
-                            "Defaults to true: start in the background and return a task id immediately instead of waiting, " +
-                                "so the user can keep talking to you while it runs. You will be notified with its exit code " +
-                                "and the last lines of output when it finishes, so do not poll it. " +
-                                "Set false only when the very next step needs this command's output. " +
-                                "Use workspace_shell_output to check on it earlier and workspace_shell_kill to stop it."
-                        )
-                    })
-                }
             },
-            required = listOfNotNull("command", "expect_seconds".takeIf { background != null }),
+            required = listOf("command", "expect_seconds"),
         )
     },
     needsApproval = { needsApproval("workspace_shell") },
@@ -342,9 +314,7 @@ private fun createShellTool(
         val params = it.jsonObject
         val command = params.string("command") ?: error("command is required")
         val cwd = layout.relativeToWorkspace(params.string("cwd") ?: defaultCwd.orEmpty())
-        // 命令一律后台执行：前台命令会在它退出前占住整个对话，用户这期间发的消息只能干等
-        val shell = checkNotNull(background) { "workspace_shell requires a bound workspace" }
-        // 预期时间必须由模型自己给：没有它就只能干等命令结束，看不到「跑了太久」这种情况
+        // 只有后台一种执行方式：没有前台开关，命令就不可能占住这一轮对话
         val expectSeconds = params["expect_seconds"]?.jsonPrimitive?.doubleOrNull
             ?: error(
                 "expect_seconds is required: how long you expect this command to run before you want to be " +
@@ -352,8 +322,8 @@ private fun createShellTool(
                     "maximum ${MAX_EXPECT_MILLIS / 1000})."
             )
         val expectMillis = expectMillisOf(expectSeconds)
-        val output = shell.manager.start(
-            shell.conversationId,
+        val output = background.manager.start(
+            background.conversationId,
             workspaceId,
             command,
             cwd,
@@ -393,7 +363,8 @@ private fun createShellListTool(background: BackgroundShell) = Tool(
                     put("expectSeconds", task.expectMillis / 1000.0)
                     if (task.status == BackgroundShellStatus.RUNNING) {
                         put("wakeUpInSeconds", ((task.deadlineAt - now).coerceAtLeast(0)) / 1000)
-                        put("overdue", now >= task.deadlineAt && !task.deadlineNotified)
+                        put("overdue", now >= task.deadlineAt)
+                        task.deadlineNotified.takeIf { it }?.let { put("checkInSent", true) }
                     }
                 })
             }
@@ -426,7 +397,7 @@ private fun createShellOutputTool(background: BackgroundShell) = Tool(
         val params = it.jsonObject
         val taskId = params.string("task_id") ?: error("task_id is required")
         // 永远不等待：等待会把这一轮和用户的消息一起卡住，任务结束会自动通知
-        val result = background.manager.readOutput(background.conversationId, taskId, 0L)
+        val result = background.manager.readOutput(background.conversationId, taskId)
         listOf(
             UIMessagePart.Text(
                 result.task.toJson {
@@ -450,7 +421,7 @@ private fun createShellOutputTool(background: BackgroundShell) = Tool(
 
 private fun createShellKillTool(background: BackgroundShell) = Tool(
     name = "workspace_shell_kill",
-    description = "Stop a background command started by workspace_shell with run_in_background, together with every process it started. Use it as soon as the task is no longer needed, or when the user asks to stop it; you can end tasks you started yourself.",
+    description = "Stop a background command started by workspace_shell, together with every process it started. Use it as soon as the task is no longer needed, or when the user asks to stop it; you can end tasks you started yourself.",
     parameters = {
         InputSchema.Obj(
             properties = buildJsonObject {
