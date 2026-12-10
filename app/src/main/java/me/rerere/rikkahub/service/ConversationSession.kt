@@ -58,6 +58,8 @@ class ConversationSession(
         private set
 
     // 上次落库、加载或新建时的状态，内存还是这个实例就说明没有要落库的修改；只在 writeMutex 内修改
+    // 回收检查在锁外读它，用来判断「比创建时多了什么」，所以要 volatile
+    @Volatile
     private var lastWritten: Conversation = initial
 
     @Volatile
@@ -313,11 +315,12 @@ class ConversationSession(
             delay(IDLE_TIMEOUT_MS)
             if (refCount.get() <= 0 && !isGenerating) {
                 // 回收前把只改了内存的内容落库；落库失败就留在内存里，等下次释放引用或生成结束时再检查。
-                // 判据是「内存里有没有消息」，不能只看「是否落过库」：
-                // 新会话干完活时可能一次都没写过库，若跳过 flush，实例一丢这段内容就永久消失。
-                // 空会话（打开过没发消息）依然不落库，避免留下空记录。
+                // 判据是「比创建/上次落库多了消息」，不能只看「内存里有没有消息」：
+                // 新会话干完活时可能一次都没写过库，若跳过 flush，实例一丢这段内容就永久消失；
+                // 而只打开过、带着助手预设消息却没发过一句话的会话，消息列表本来就不为空，
+                // 按「非空」判断会在每次回收时把它变成一条空记录。
                 try {
-                    if (existsInDatabase || state.value.messageNodes.isNotEmpty()) flush()
+                    if (existsInDatabase || state.value.messageNodes != lastWritten.messageNodes) flush()
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
