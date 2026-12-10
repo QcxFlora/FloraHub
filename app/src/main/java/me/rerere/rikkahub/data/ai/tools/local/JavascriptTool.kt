@@ -91,7 +91,7 @@ internal suspend fun evaluateJavascript(
                         const toString = String;
                         const format = value => {
                             if (value !== null && typeof value === 'object') {
-                                try { return stringify(value); } catch (_) {}
+                                try { return stringify(value); } catch (_) {} // discipline-ok: 循环引用会让 stringify 抛错，下面退回 String(value)
                             }
                             return toString(value);
                         };

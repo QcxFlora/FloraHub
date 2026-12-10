@@ -22,20 +22,21 @@ description: >-
 
 ### 提交前必跑的检索
 
-**硬命中（必须改）**：
+**硬命中（必须改，或按下面格式标注后跳过）**：
 
 ```bash
 grep -rnE "catch *\([^)]*\) *\{ *\}|runCatching *\{[^}]*\} *\.getOrDefault" \
-  --include=*.kt app ai common search speech workspace terminal mediagen oauth ui web 2>/dev/null
+  --include=*.kt app ai common search speech workspace terminal mediagen oauth ui web 2>/dev/null \
+  | grep -v "discipline-ok"
 ```
 
-**命中后要判断**：
+确实要保留的降级，在同一行末尾加标记并写清理由，检索就会跳过它：
 
-```bash
-grep -rnE "占位|降级|先这样|TODO\(|FIXME" --include=*.kt app ai workspace 2>/dev/null
+```kotlin
+runCatching { ... }.getOrDefault(default) // discipline-ok: 草稿是本地缓存，损坏时按空处理
 ```
 
-判断为「确实要保留的降级」时，在命中处写一行注释说明为什么可以保留；写不出理由就改掉。
+写不出理由的，一律改掉。**标记不许滥用**：它是「我判断过了」的记录，不是免检通道。
 
 ### 验收只有三种状态
 

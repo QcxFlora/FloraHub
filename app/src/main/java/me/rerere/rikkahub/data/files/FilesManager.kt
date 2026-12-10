@@ -390,7 +390,7 @@ class FilesManager(
 
         var allDeletedFromDisk = true
         entries.orEmpty().forEach { entry ->
-            if (!runCatching { entry.deleteRecursively() }.getOrDefault(false)) {
+            if (!runCatching { entry.deleteRecursively() }.getOrDefault(false)) { // discipline-ok: 删不掉只标记，下面按汇总结果决定是否保留数据库记录
                 allDeletedFromDisk = false
             }
         }

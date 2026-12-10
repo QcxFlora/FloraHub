@@ -235,7 +235,7 @@ class QuotaWebActivity : ComponentActivity() {
     }
 
     private fun hostOf(url: String): String =
-        runCatching { Uri.parse(url).host.orEmpty() }.getOrDefault("").ifBlank { url }
+        runCatching { Uri.parse(url).host.orEmpty() }.getOrDefault("").ifBlank { url } // discipline-ok: 只用于显示来源，不参与鉴权
 
     private fun showError(message: String) {
         errorView.text = message

@@ -282,7 +282,7 @@ class MediaCreationRepository(
     )
 
     private inline fun <reified T> decodeOrDefault(text: String, default: T): T =
-        runCatching { json.decodeFromString<T>(text) }.getOrDefault(default)
+        runCatching { json.decodeFromString<T>(text) }.getOrDefault(default) // discipline-ok: 草稿是本地缓存，损坏时按空处理，页面崩了用户连别的草稿都打不开
 
     companion object {
         private const val DRAFT_DIR = "draft"

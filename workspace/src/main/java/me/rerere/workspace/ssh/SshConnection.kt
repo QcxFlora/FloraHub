@@ -564,7 +564,7 @@ private class TrustedHostKeyRepository(
     var rejection: IOException? = null
 
     override fun check(host: String, key: ByteArray): Int {
-        val type = runCatching { HostKey(host, key).type }.getOrDefault("unknown")
+        val type = runCatching { HostKey(host, key).type }.getOrDefault("unknown") // discipline-ok: 只用于展示和日志，校验比对的是 key 本身
         val actual = SshHostKey(type = type, key = Base64.getEncoder().encodeToString(key))
         presented = actual
         return when {

@@ -55,7 +55,7 @@ data class WorkspaceEntity(
     fun isSsh(): Boolean = type == WorkspaceType.SSH.name
 
     fun capabilities(): WorkspaceCapabilities =
-        runCatching { WorkspaceType.valueOf(type) }.getOrDefault(WorkspaceType.LOCAL).capabilities
+        runCatching { WorkspaceType.valueOf(type) }.getOrDefault(WorkspaceType.LOCAL).capabilities // discipline-ok: type 只由本应用按 WorkspaceType.*.name 写入，读到别的值只可能是手工改库，按本地处理不让列表崩
 
     fun sshSettings(): SshWorkspaceSettings? = sshConfig?.let { config ->
         runCatching { JsonInstant.decodeFromString<SshWorkspaceSettings>(config) }.getOrNull()
