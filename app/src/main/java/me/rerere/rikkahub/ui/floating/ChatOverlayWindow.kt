@@ -164,6 +164,8 @@ fun ChatOverlayContent(chatId: Uuid) {
                 id = chatId,
                 text = null,
                 files = emptyList(),
+                // 悬浮窗里没有抽屉，也不具备完整的 ViewModel 宿主，跳过抽屉相关的 VM
+                embedded = true,
             )
         }
     }

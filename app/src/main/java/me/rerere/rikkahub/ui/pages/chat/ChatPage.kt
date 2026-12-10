@@ -108,13 +108,12 @@ import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 import org.koin.core.parameter.parametersOf
 import kotlin.uuid.Uuid
-import me.rerere.rikkahub.data.ai.tools.DEFAULT_MAX_SUB_AGENTS
 import androidx.compose.foundation.layout.size
 import me.rerere.hugeicons.stroke.Cancel01
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 
 @Composable
-fun ChatPage(id: Uuid, text: String?, files: List<Uri>, nodeId: Uuid? = null) {
+fun ChatPage(id: Uuid, text: String?, files: List<Uri>, nodeId: Uuid? = null, embedded: Boolean = false) {
     val vm: ChatVM = koinViewModel(
         parameters = {
             parametersOf(id.toString())
@@ -134,11 +133,24 @@ fun ChatPage(id: Uuid, text: String?, files: List<Uri>, nodeId: Uuid? = null) {
 
     // 新会话发出第一条消息前，跟随抽屉当前选中的文件夹（#2133）
     // 用 LocalViewModelStoreOwner 而不是把 context 强转成 ComponentActivity：
-    // 悬浮窗里的 context 是 Service/Application，强转会 ClassCastException 直接闪退
-    val drawerVm: ChatDrawerVM = koinViewModel(viewModelStoreOwner = LocalViewModelStoreOwner.current!!)
-    val selectedFolderId by drawerVm.selectedFolderId.collectAsStateWithLifecycle()
+    // 悬浮窗里的 context 是 Service/Application，强转会 ClassCastException 直接闪退。
+    //
+    // embedded（悬浮窗）里不建这个 VM：ChatDrawerVM 的构造要 SavedStateHandle、
+    // ChatService、几个 Repository，悬浮窗自造的宿主凑不齐这套 ViewModel 基础设施，
+    // Koin 会抛 InstanceCreationException 把整个窗口带崩。悬浮窗里也没有抽屉可打开，
+    // 不需要这个值。
+    val drawerVm: ChatDrawerVM? = if (embedded) {
+        null
+    } else {
+        koinViewModel(viewModelStoreOwner = LocalViewModelStoreOwner.current!!)
+    }
+    val selectedFolderId: Uuid? = if (drawerVm != null) {
+        drawerVm.selectedFolderId.collectAsStateWithLifecycle().value
+    } else {
+        null
+    }
     LaunchedEffect(selectedFolderId) {
-        vm.updateDraftFolder(selectedFolderId)
+        if (!embedded) vm.updateDraftFolder(selectedFolderId)
     }
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
@@ -386,16 +398,6 @@ private fun ChatPageContent(
                     )
                 }
                 Column {
-                val subAgents by vm.subAgents.collectAsStateWithLifecycle()
-                if (subAgents.isNotEmpty()) {
-                    val subAgentJobs by vm.conversationJobs.collectAsStateWithLifecycle(emptyMap())
-                    SubAgentStrip(
-                        subAgents = subAgents,
-                        runningIds = subAgentJobs.keys,
-                        onOpen = { navigateToChatPage(navController, chatId = it) },
-                        onStop = vm::stopSubAgent,
-                    )
-                }
                 if (conversation.parentConversationId == null) {
                 ChatInput(
                     onStartVoiceMode = onStartVoiceMode,
@@ -612,12 +614,6 @@ private fun ChatFilesPickerSheet(
             onUpdateSearchService = { index ->
                 vm.updateSettings { it.copy(searchServiceSelected = index) }
             },
-            subAgentEnabled = conversation.subAgentEnabled ?: setting.defaultEnableSubAgent,
-            onToggleSubAgent = vm::setSubAgentEnabled,
-            subAgentModelId = conversation.subAgentModelId ?: setting.subAgentModelId,
-            onSelectSubAgentModel = vm::setSubAgentModel,
-            maxSubAgents = conversation.maxSubAgents ?: DEFAULT_MAX_SUB_AGENTS,
-            onChangeMaxSubAgents = vm::setMaxSubAgents,
             showCompressDialog = showCompressDialog,
             onShowCompressDialogChange = { showCompressDialog = it },
             onDismiss = { dismissAll() },
@@ -856,93 +852,3 @@ private fun ChatPageMenu(
 }
 
 
-/** 主对话下面折叠显示的子代理，点一条进入它的对话 */
-@Composable
-private fun SubAgentStrip(
-    subAgents: List<Conversation>,
-    runningIds: Set<Uuid>,
-    onOpen: (Uuid) -> Unit,
-    onStop: (Uuid) -> Unit,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    var stopTarget by remember { mutableStateOf<Conversation?>(null) }
-    Surface(
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp),
-    ) {
-        Column {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { expanded = !expanded }
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "子代理 ${subAgents.size}",
-                    style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    text = if (expanded) "收起" else "展开",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (expanded) {
-                subAgents.forEach { child ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onOpen(child.id) }
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text("└", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = child.title.ifBlank { "子代理对话" },
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        // 每一行都能关掉：运行中的先停再删，已结束的直接删
-                        IconButton(onClick = { stopTarget = child }) {
-                            Icon(
-                                imageVector = HugeIcons.Cancel01,
-                                contentDescription = if (child.id in runningIds) "停止并删除这个子代理" else "删除这个子代理",
-                                modifier = Modifier.size(16.dp),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-    stopTarget?.let { target ->
-        AlertDialog(
-            onDismissRequest = { stopTarget = null },
-            title = { Text("停止子代理？") },
-            text = {
-                Text(
-                    "「${target.title.ifBlank { "子代理对话" }}」的会话会被删除，" +
-                        "它正在跑的任务也会一起停掉，无法恢复。"
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    onStop(target.id)
-                    stopTarget = null
-                }) { Text("停止并删除") }
-            },
-            dismissButton = {
-                TextButton(onClick = { stopTarget = null }) { Text("取消") }
-            },
-        )
-    }
-
-}
