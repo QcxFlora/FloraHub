@@ -1,0 +1,43 @@
+name: Verify Branch
+on:
+  push:
+    branches: ['fix/**']
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'jetbrains'
+          java-version: '21'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: web-ui/pnpm-lock.yaml
+      - name: Install web-ui dependencies
+        working-directory: web-ui
+        run: pnpm install --frozen-lockfile
+      - name: Prepare build files
+        env:
+          KEY_BASE64: ${{ secrets.KEY_BASE64 }}
+          SIGNING_CONFIG: ${{ secrets.SIGNING_CONFIG }}
+        run: |
+          set -e
+          printf '%s' "$KEY_BASE64" | base64 -d > app/app.key
+          {
+            echo "storeFile=app.key"
+            printf '%s\n' "$SIGNING_CONFIG" | grep -v '^storeFile=' || true
+          } > local.properties
+      - name: Unit tests
+        run: ./gradlew :ai:testDebugUnitTest :app:testGithubDebugUnitTest --stacktrace
