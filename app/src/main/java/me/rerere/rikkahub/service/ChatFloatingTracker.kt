@@ -12,7 +12,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
@@ -95,10 +97,17 @@ class ChatFloatingTracker(
     }
 
     // 每次切到后台从头开始，这时已经在生成的会话也算刚开始
-    private fun trackInBackground(): Flow<FloatingChatWindow?> =
-        merge(chatService.getConversationJobs().map { Action.JobsChanged(it.keys) }, actions)
-            .scan(TrackingState()) { state, action -> state.reduce(action, ::usedPhoneUse) }
-            .map { it.window }
+    private fun trackInBackground(): Flow<FloatingChatWindow?> = flow {
+        // 开关打开后要一直挂着：初始目标直接用最近一次的会话，
+        // 不等「这一轮开始生成」才出现，否则没在生成时悬浮窗整个消失。
+        emitAll(
+            merge(chatService.getConversationJobs().map { Action.JobsChanged(it.keys) }, actions)
+                .scan(TrackingState(target = chatService.mostRecentConversationId())) { state, action ->
+                    state.reduce(action, ::usedPhoneUse)
+                }
+                .map { it.window }
+        )
+    }
 
     // 生成结束时本轮的回复还留着，下一轮开始才清掉
     private fun usedPhoneUse(conversationId: Uuid): Boolean {

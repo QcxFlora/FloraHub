@@ -188,6 +188,33 @@ internal class ChatCompletionsStreamDecoder : StreamChunkDecoder {
         private val openToolIds = linkedSetOf<String>()
         private var lastToolId: String? = null
 
+        // 已收到的正文/思考内容。有的服务端（含部分中转）每个 chunk 发的是「累积全文」
+        // 而不是增量，直接当增量追加会让句尾按 chunk 数量成倍复读。这里记录已收内容用于判别。
+        private val textAccumulator = StringBuilder()
+        private val reasoningAccumulator = StringBuilder()
+
+        /**
+         * 把 [incoming] 换算成应当追加的增量。
+         *
+         * 标准 OpenAI 协议发增量，直接追加即可；但把累积全文当增量是常见的中转/兼容层缺陷，
+         * 表现为回复越到后面重复越严重。若 [incoming] 以已收内容开头，说明它是快照，
+         * 只取多出来的部分；完全相同则返回空串，把重复片段吞掉。
+         */
+        private fun accumulateDelta(buffer: StringBuilder, incoming: String): String {
+            if (buffer.isEmpty()) {
+                buffer.append(incoming)
+                return incoming
+            }
+            val previous = buffer.toString()
+            if (incoming.length >= previous.length && incoming.startsWith(previous)) {
+                buffer.setLength(0)
+                buffer.append(incoming)
+                return incoming.substring(previous.length)
+            }
+            buffer.append(incoming)
+            return incoming
+        }
+
         fun append(message: UIMessage, sourceId: String?): List<StreamChunk> = buildList {
             message.parts.forEach { part ->
                 when (part) {
@@ -199,7 +226,8 @@ internal class ChatCompletionsStreamDecoder : StreamChunkDecoder {
                             textId = it
                             add(StreamChunk.TextStart(it))
                         }
-                        add(StreamChunk.TextDelta(id, part.text))
+                        val delta = accumulateDelta(textAccumulator, part.text)
+                        if (delta.isNotEmpty()) add(StreamChunk.TextDelta(id, delta))
                     }
                     is UIMessagePart.Reasoning -> if (part.reasoning.isNotEmpty() || part.metadata != null) {
                         addAll(closeText())
@@ -209,7 +237,8 @@ internal class ChatCompletionsStreamDecoder : StreamChunkDecoder {
                             reasoningId = it
                             add(StreamChunk.ReasoningStart(it, part.metadata))
                         }
-                        add(StreamChunk.ReasoningDelta(id, part.reasoning, part.metadata))
+                        val delta = accumulateDelta(reasoningAccumulator, part.reasoning)
+                        add(StreamChunk.ReasoningDelta(id, delta, part.metadata))
                     }
                     is UIMessagePart.Tool -> {
                         addAll(closeText())
@@ -252,10 +281,12 @@ internal class ChatCompletionsStreamDecoder : StreamChunkDecoder {
 
         private fun closeText() = textId?.let {
             textId = null
+            textAccumulator.setLength(0)
             listOf(StreamChunk.TextEnd(it))
         }.orEmpty()
         private fun closeReasoning() = reasoningId?.let {
             reasoningId = null
+            reasoningAccumulator.setLength(0)
             listOf(StreamChunk.ReasoningEnd(it))
         }.orEmpty()
         private fun closeImage() = imageId?.let {

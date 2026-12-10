@@ -475,6 +475,17 @@ class ChatService(
 
     fun getConversationJobs(): Flow<Map<Uuid, Job?>> = sessionManager.getConversationJobs()
 
+    /**
+     * 最近一次有内容的会话，悬浮窗常驻时用它确定默认显示哪个会话。
+     *
+     * 悬浮窗开关打开后要一直在后台挂着，没有生成任务时也得有会话可显示，
+     * 所以不能只依赖「这一轮开始生成」这个事件。
+     */
+    suspend fun mostRecentConversationId(): Uuid? {
+        val assistantId = settingsStore.settingsFlow.first().assistantId
+        return conversationRepo.getRecentConversations(assistantId, limit = 1).firstOrNull()?.id
+    }
+
     /** 任务槽里的任务在做什么，槽空着时是 null */
     fun getActivityFlow(conversationId: Uuid): Flow<SessionActivity?> =
         sessionManager.getActivityFlow(conversationId)

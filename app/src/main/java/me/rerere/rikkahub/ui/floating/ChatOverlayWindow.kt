@@ -1,5 +1,6 @@
 package me.rerere.rikkahub.ui.floating
 
+import android.app.Application
 import android.content.Context
 import android.graphics.PixelFormat
 import android.util.Log
@@ -7,12 +8,19 @@ import android.view.Gravity
 import android.view.WindowManager
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.ComposeView
+import androidx.lifecycle.HasDefaultViewModelProviderFactory
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.SAVED_STATE_REGISTRY_OWNER_KEY
+import androidx.lifecycle.VIEW_MODEL_STORE_OWNER_KEY
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.viewmodel.CreationExtras
+import androidx.lifecycle.viewmodel.MutableCreationExtras
 import androidx.navigation3.runtime.NavKey
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.SavedStateRegistry
@@ -41,6 +49,10 @@ private const val TAG = "ChatOverlayWindow"
  */
 class ChatOverlayWindow(private val context: Context) {
 
+    // 悬浮窗里要放真正的 ChatPage，里面的 VM 需要 Application 级依赖，拿不到就当场失败，不做降级
+    private val app: Application = context.applicationContext as? Application
+        ?: error("ChatOverlayWindow 需要 Application context，实际收到 ${context.javaClass.name}")
+
     private var composeView: ComposeView? = null
     private var host: OverlayHost? = null
 
@@ -49,7 +61,7 @@ class ChatOverlayWindow(private val context: Context) {
 
     fun show(chatId: Uuid, content: @Composable (Uuid) -> Unit) {
         hide()
-        val overlayHost = OverlayHost()
+        val overlayHost = OverlayHost(app)
         val view = ComposeView(context).apply {
             setViewTreeLifecycleOwner(overlayHost)
             setViewTreeViewModelStoreOwner(overlayHost)
@@ -101,12 +113,27 @@ class ChatOverlayWindow(private val context: Context) {
      * 悬浮窗不是 Activity，没有现成的 Lifecycle / ViewModelStore / SavedStateRegistry，
      * 三者缺一，setContent 就会崩或者内容不刷新，所以这里自己造一套。
      */
-    private class OverlayHost : LifecycleOwner, ViewModelStoreOwner, SavedStateRegistryOwner {
+    private class OverlayHost(private val app: Application) :
+        LifecycleOwner, ViewModelStoreOwner, SavedStateRegistryOwner, HasDefaultViewModelProviderFactory {
         private val registry = LifecycleRegistry(this)
         override val lifecycle: Lifecycle get() = registry
         override val viewModelStore = ViewModelStore()
         private val controller = SavedStateRegistryController.create(this)
         override val savedStateRegistry: SavedStateRegistry get() = controller.savedStateRegistry
+
+        override val defaultViewModelProviderFactory: ViewModelProvider.Factory =
+            ViewModelProvider.NewInstanceFactory()
+
+        /**
+         * Koin 的 ViewModel 工厂靠这两把 key 造 SavedStateHandle。
+         * 不在这里塞进去，`ChatPage` 里的 VM（构造参数带 SavedStateHandle）会直接
+         * 抛 InstanceCreationException，整个悬浮窗跟着崩。
+         */
+        override val defaultViewModelCreationExtras: CreationExtras = MutableCreationExtras().apply {
+            set(SAVED_STATE_REGISTRY_OWNER_KEY, this@OverlayHost)
+            set(VIEW_MODEL_STORE_OWNER_KEY, this@OverlayHost)
+            set(APPLICATION_KEY, app)
+        }
 
         fun attach() {
             controller.performRestore(null)
