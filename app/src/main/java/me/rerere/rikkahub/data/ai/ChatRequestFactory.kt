@@ -79,6 +79,8 @@ class ChatTurnContext(
     val conversationSystemPrompt: String?,
     val workspaceCwd: String?,
     val memories: List<MemoryFile>,
+    /** 这一轮是「用户插话打断上一段回复」之后的续做：上一段是在任务中途停下的 */
+    val interruptedByUser: Boolean = false,
     val tools: List<Tool>,
 )
 
@@ -108,9 +110,15 @@ class ChatRequestFactory(
         RegexOutputTransformer,
     )
 
-    /** 收尾前核查后台任务用；取不到时不拦着这一轮结束，交给下方的空列表处理 */
-    private val backgroundShellManager: BackgroundShellManager? by lazy {
-        runCatching { getKoin().get<BackgroundShellManager>() }.getOrNull()
+    /**
+     * 收尾前核查后台任务用。
+     *
+     * BackgroundShellManager 是 Koin 单例，取不到说明依赖装配坏了 —— 直接抛错，
+     * 不要降级成 null 让「收尾核查」悄悄消失：那样这一轮会当作做完了结束，
+     * 后台命令跑完也没人收尾，正好是这道检查想防的问题。
+     */
+    private val backgroundShellManager: BackgroundShellManager by lazy {
+        getKoin().get<BackgroundShellManager>()
     }
 
     /** 解析本轮的助手、模型、记忆和工具；MCP 服务名不合法时抛出 InvalidMcpServerNamesException */
@@ -118,6 +126,7 @@ class ChatRequestFactory(
         settings: Settings,
         conversation: Conversation,
         subAgentHost: SubAgentHost? = null,
+        interruptedByUser: Boolean = false,
     ): ChatTurnContext {
         // 模型、思考级别、搜索、工具等以会话上固定的配置为准
         val assistant = settings.getAssistantOf(conversation)
@@ -136,6 +145,7 @@ class ChatRequestFactory(
             conversationSystemPrompt = conversation.customSystemPrompt,
             workspaceCwd = conversation.workspaceCwd,
             memories = if (assistant.enableMemory) memoryRepository.getFiles(assistant.memoryId) else emptyList(),
+            interruptedByUser = interruptedByUser,
             tools = chatToolFactory.createTools(
                 settings = settings,
                 assistant = assistant,
@@ -208,8 +218,7 @@ class ChatRequestFactory(
              * 只提醒一次，模型确认过后仍可以正常结束。
              */
             override suspend fun beforeFinish(): UIMessagePart.Notice? {
-                val manager = backgroundShellManager ?: return null
-                val running = manager.tasksOf(turn.conversationId)
+                val running = backgroundShellManager.tasksOf(turn.conversationId)
                     .filter { it.status == BackgroundShellStatus.RUNNING }
                 if (running.isEmpty()) return null
                 val listing = running.joinToString("\n") { task ->
@@ -321,6 +330,12 @@ class ChatRequestFactory(
                 if (turn.tools.any { it.name == "workspace_shell" || it.name == "workspace_shell_list" }) {
                     appendLine()
                     append(BACKGROUND_TASK_RULE)
+                }
+
+                // 这一轮是插话之后接着做：提醒它别从头重来
+                if (turn.interruptedByUser) {
+                    appendLine()
+                    append(INTERJECTION_HINT)
                 }
 
                 // 工作区与子代理的硬规则追加在用户提示之后，不覆盖用户自己的设置
@@ -498,11 +513,25 @@ private const val SECRET_HYGIENE_RULE = """
  */
 private const val BACKGROUND_TASK_RULE = """
 后台任务（硬规则）：
-- 每条 workspace_shell 命令都必须给 expected_seconds：你估它要跑多久。估短了会被叫醒检查，估长了卡住也发现不了。
+- 每条 workspace_shell 命令都必须给 expect_seconds：你估它要跑多久。估短了会被叫醒检查，估长了卡住也发现不了。
 - 命令是后台跑的，发出去只拿到任务 id，不会等它结束。不要发完就当作已完成。
 - 收尾之前（准备回一句「做完了」之前）必须用 workspace_shell_list 核查：还有命令在跑就不能说完成，要么等，要么说明还在跑什么。
 - 收到结束后台命令的提醒，先用 workspace_shell_output 读结果再决定下一步。
 - 任务卡住时不要干等：用 workspace_shell_kill 停掉，换个命令重试。
+"""
+
+/**
+ * 用户插话之后的续做提示。
+ *
+ * 插话会让这一轮在步骤边界让出，回复被切成两段，模型看到自己「说到一半就停了」，
+ * 容易从头再来一遍：重复已经做过的读取和命令，把已经改好的东西又改回去。
+ * 这段提示只在这一轮出现，讲清楚上一段是中途停下的、接着做。
+ */
+private const val INTERJECTION_HINT = """
+【接着做】上一条回复是被用户插话打断的，停下时任务还没做完（工具和后台任务都已经跑完，结论还没给）。
+- 先把用户插进来的这句话处理掉。
+- 然后接着把原来的任务做完：不要从头重来，不要重复已经做过的读取、命令和修改。
+- 已经拿到的结果以对话历史里的工具输出为准，不要再查一遍。
 """
 
 /** 追加在子代理系统提示末尾：说明它此刻的身份与权限边界 */
