@@ -194,18 +194,54 @@ internal val Conversation.pendingToolCalls: List<UIMessagePart.Tool>
 /**
  * 去掉还有未执行、又没法继续执行的工具调用的消息（比如还在等待审批），这样的消息发给模型会被拒绝。
  * 已经批准、拒绝或回答过的工具调用之后会继续执行，保留。只处理下标小于 [untilNode] 的节点。
+ *
+ * 整条丢掉的前提是这条消息只剩工具调用。模型已经说出了正文时不能连正文一起丢：
+ * 用户看到的回复会凭空消失，而且历史里少了这一轮。这种情况只把没跑起来的调用标成已取消，
+ * 这样消息还能发出去，正文也留着。
  */
 internal fun Conversation.withoutUnresumableToolCalls(untilNode: Int = messageNodes.size): Conversation {
     val nodes = messageNodes.mapIndexedNotNull { index, node ->
         if (index >= untilNode) return@mapIndexedNotNull node
-        val unexecuted = node.currentMessage.getTools().filter { !it.isExecuted }
+        val current = node.currentMessage
+        val unexecuted = current.getTools().filter { !it.isExecuted }
         if (unexecuted.isEmpty() || unexecuted.any { it.canResumeExecution }) return@mapIndexedNotNull node
-        val messages = node.messages.filter { it.id != node.currentMessage.id }
+        if (current.hasVisibleContent()) {
+            val cancelled = current.cancelUnexecutedTools()
+            return@mapIndexedNotNull node.copy(
+                messages = node.messages.map { if (it.id == cancelled.id) cancelled else it }
+            )
+        }
+        val messages = node.messages.filter { it.id != current.id }
         if (messages.isEmpty()) return@mapIndexedNotNull null
         node.copy(messages = messages, selectIndex = (node.selectIndex - 1).coerceIn(messages.indices))
     }
     return if (nodes == messageNodes) this else copy(messageNodes = nodes)
 }
+
+// 模型真的说了什么（正文、思考或图片）；只有工具调用的消息算空回复
+private fun UIMessage.hasVisibleContent(): Boolean = parts.any { part ->
+    when (part) {
+        is UIMessagePart.Text -> part.text.isNotBlank()
+        is UIMessagePart.Reasoning -> part.reasoning.isNotBlank()
+        is UIMessagePart.Image -> true
+        else -> false
+    }
+}
+
+// 给没执行的调用补一条结果：否则历史里留着 tool_use 没有 tool_result，下一次请求会被服务端拒绝
+private fun UIMessage.cancelUnexecutedTools(): UIMessage = copy(
+    parts = parts.map { part ->
+        if (part is UIMessagePart.Tool && !part.isExecuted) {
+            part.copy(
+                output = listOf(
+                    UIMessagePart.Text("""{"status":"cancelled","message":"Cancelled: the generation stopped before this tool ran."}""")
+                )
+            )
+        } else {
+            part
+        }
+    }
+)
 
 fun UIMessage.toMessageNode(): MessageNode {
     return MessageNode(

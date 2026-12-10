@@ -65,6 +65,34 @@ class ConversationToolCallsTest {
     }
 
     @Test
+    fun `a reply that already said something keeps its text when a tool call never ran`() {
+        val user = UIMessage.user("do it")
+        val reply = UIMessage(
+            role = MessageRole.ASSISTANT,
+            parts = listOf(
+                UIMessagePart.Text("let me look"),
+                UIMessagePart.Tool(
+                    toolCallId = Uuid.random().toString(),
+                    toolName = "workspace_shell",
+                    input = "{}",
+                    approvalState = ToolApprovalState.Auto,
+                ),
+            ),
+        )
+        val conversation = Conversation.ofId(Uuid.random()).copy(
+            messageNodes = listOf(user.toMessageNode(), reply.toMessageNode())
+        )
+
+        val cleaned = conversation.withoutUnresumableToolCalls()
+
+        // 正文留着，只把没跑起来的调用标成已取消：用户看到的回复不能凭空消失
+        assertEquals(2, cleaned.messageNodes.size)
+        val message = cleaned.messageNodes[1].currentMessage
+        assertEquals("let me look", message.parts.filterIsInstance<UIMessagePart.Text>().single().text)
+        assertTrue(message.getTools().single().isExecuted)
+    }
+
+    @Test
     fun `awaiting approval only looks at the selected branch`() {
         val pending = toolReply(ToolApprovalState.Pending)
         val other = UIMessage.assistant("other branch")
