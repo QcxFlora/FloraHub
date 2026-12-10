@@ -216,10 +216,20 @@ private fun buildWorkspacePrompt(
     )
     appendLine("  - `workspace_shell`: run shell commands (the files area is mounted at /workspace).")
     appendLine(
-        "  - `workspace_shell_output` / `workspace_shell_kill`: read the output of, or stop, a command started with `run_in_background`."
+        "  - `workspace_shell_output` / `workspace_shell_kill` / `workspace_shell_list`: read the output of, stop, " +
+            "or list the commands you started."
     )
     appendLine(
-        "- Start long-running commands such as dev servers, watchers or long builds with `run_in_background` instead of appending `&`: processes left running with `&` are killed when the shell call returns. When a background command finishes you are notified with its exit code and the last lines of its output, so do not poll it; keep working on anything that does not depend on it, or end your reply if there is nothing else to do."
+        "- Every `workspace_shell` call needs an `expect_seconds`: how long you think the command should take. " +
+            "When that time passes and the command is still running you are woken up with a notice to check it, " +
+            "so you never sleep or poll to wait. Pass 0.3 for a command that must not block you: the wake-up only " +
+            "confirms it started and you can carry on with other work while it keeps running."
+    )
+    appendLine(
+        "- Commands always run in the background: never append `&` to keep one alive. You get a task id immediately, " +
+            "and when the command finishes you are notified with its exit code and the last lines of its output, " +
+            "so do not poll it; keep working on anything that does not depend on it, or end your reply if there is " +
+            "nothing else to do."
     )
     appendLine(
         "- Prefer `workspace_shell` for tasks that standard Unix tools handle well, and prefer `workspace_edit_file` for targeted edits over rewriting whole files."
@@ -283,6 +293,11 @@ private fun buildSshWorkspacePrompt(
     appendLine("- Available tools:")
     appendLine("  - `workspace_read_file`: read file contents.")
     appendLine("  - `workspace_shell`: run shell commands on the remote machine (defaults to the workspace directory).")
+    appendLine(
+        "- Every `workspace_shell` call needs an `expect_seconds`: how long you think the command should take. " +
+            "When that time passes and the command is still running you are woken up with a notice to check it. " +
+            "Pass 0.3 for a command that must not block you."
+    )
     appendLine(
         "- There are no file write or edit tools in this workspace. Create and modify files with `workspace_shell`, for example a quoted heredoc (`cat > file <<'EOF'`) for new content, or `sed`, `patch` or a short script for targeted edits. Prefer targeted edits over rewriting whole files."
     )

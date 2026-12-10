@@ -3,9 +3,13 @@ package me.rerere.rikkahub.service
 import android.content.Context
 import android.util.Log
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -46,6 +50,21 @@ private const val LOG_TAIL_BYTES = 32 * 1024L
 
 private const val COMMAND_PREVIEW_CHARS = 80
 
+/** 预期运行时间的下限: 模型可以用 0.3s 表示「发出去就不用等」, 到点只确认它起来了 */
+internal const val MIN_EXPECT_MILLIS = 300L
+
+/** 预期运行时间的上限: 超过一小时的命令更适合拆开跑, 否则只会把模型的注意力吊太久 */
+internal const val MAX_EXPECT_MILLIS = 60 * 60 * 1000L
+
+/** 模型没给预期时间时用的默认值 */
+internal const val DEFAULT_EXPECT_MILLIS = 30_000L
+
+/** 把模型给的秒数换算成毫秒并夹到允许区间; 非法值按默认值处理 */
+internal fun expectMillisOf(seconds: Double?): Long = when {
+    seconds == null || seconds.isNaN() || seconds <= 0.0 -> DEFAULT_EXPECT_MILLIS
+    else -> (seconds * 1000).toLong().coerceIn(MIN_EXPECT_MILLIS, MAX_EXPECT_MILLIS)
+}
+
 enum class BackgroundShellStatus {
     RUNNING,
     EXITED,
@@ -62,10 +81,21 @@ data class BackgroundShellTask(
     /** 日志在执行环境内的路径 */
     val logPath: String,
     val startedAt: Long,
+    /** 模型给的预期运行时间: 到点还没结束会再叫醒它检查一次, 不会一直干等 */
+    val expectMillis: Long = DEFAULT_EXPECT_MILLIS,
     val status: BackgroundShellStatus = BackgroundShellStatus.RUNNING,
     val exitCode: Int? = null,
     val endedAt: Long? = null,
-)
+    /** 预期时间的提醒已经发过, 同一段时间内只叫醒一次 */
+    val deadlineNotified: Boolean = false,
+) {
+    /** 到点该提醒的时间点 */
+    val deadlineAt: Long get() = startedAt + expectMillis
+
+    /** 已经跑了多少毫秒 */
+    fun elapsedMillis(now: Long = System.currentTimeMillis()): Long =
+        ((endedAt ?: now) - startedAt).coerceAtLeast(0)
+}
 
 /** 发给会话收件箱的通知变化, 由 ChatService 转给对应会话; [key] 对应 [QueuedNotice.key] */
 sealed interface BackgroundShellNoticeEvent {
@@ -115,6 +145,9 @@ class BackgroundShellManager(
     private class Handle(val command: WorkspaceBackgroundCommand) {
         val exited = CompletableDeferred<Unit>()
 
+        /** 预期时间的提醒任务, 命令结束时取消 */
+        var deadlineJob: Job? = null
+
         @Volatile
         var killing = false
 
@@ -128,6 +161,9 @@ class BackgroundShellManager(
 
     private val handles = ConcurrentHashMap<String, Handle>()
     private val readMutex = Mutex()
+
+    // 预期时间的计时器: 不占用会话的协程, 会话被回收了也要能到点叫醒它
+    private val timerScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     private val _tasks = MutableStateFlow<Map<String, BackgroundShellTask>>(emptyMap())
     val tasks: StateFlow<Map<String, BackgroundShellTask>> = _tasks.asStateFlow()
@@ -144,11 +180,13 @@ class BackgroundShellManager(
         command: String,
         cwd: String,
         title: String = "",
+        expectMillis: Long = DEFAULT_EXPECT_MILLIS,
     ): BackgroundShellTask {
         val running = tasksOf(conversationId).count { it.status == BackgroundShellStatus.RUNNING }
         require(running < MAX_RUNNING_PER_CONVERSATION) {
             "$running background commands are already running. Wait for one to finish or stop one with workspace_shell_kill."
         }
+        val expected = expectMillis.coerceIn(MIN_EXPECT_MILLIS, MAX_EXPECT_MILLIS)
         val id = newId()
         val backgroundCommand = workspaceRepository.startBackgroundCommand(workspaceId, command, cwd, id)
         val task = BackgroundShellTask(
@@ -159,11 +197,17 @@ class BackgroundShellManager(
             title = title.trim(),
             logPath = backgroundCommand.logPath,
             startedAt = System.currentTimeMillis(),
+            expectMillis = expected,
         )
         val handle = Handle(backgroundCommand)
         handles[id] = handle
         _tasks.update { it + (id to task) }
         BackgroundShellForegroundService.acquire(context, id, conversationId)
+        // 到点还没结束就叫醒模型检查一次: 它是「预期」而不是超时上限, 命令照常跑, 只是让模型有机会看一眼
+        handle.deadlineJob = timerScope.launch {
+            delay(expected)
+            onDeadline(id)
+        }
         // 每个命令一个守护线程等待退出, 不占用协程的 IO 线程池
         thread(name = "background-shell-$id", isDaemon = true) {
             val exitCode = try {
@@ -188,8 +232,10 @@ class BackgroundShellManager(
             // 先取状态再读日志: 状态已是结束时, 读到的就是全部输出
             val finished = handle.exited.isCompleted
             val (output, skipped) = withContext(Dispatchers.IO) { readNewOutput(handle, finished) }
+            // 模型刚看过这个任务, 预期时间的提醒就不用再发了
+            withdrawNotice(conversationId, deadlineNoticeKey(id))
             // 模型已经读到了全部输出, 结束通知就不用再发了
-            if (finished) withdrawNotice(conversationId, id)
+            if (finished) withdrawNotice(conversationId, noticeKey(id))
             BackgroundShellOutput(requireTask(conversationId, id), output, skipped)
         }
     }
@@ -198,8 +244,9 @@ class BackgroundShellManager(
         val handle = requireHandle(conversationId, id)
         terminate(handle)
         withTimeoutOrNull(KILL_EXIT_WAIT_MS) { handle.exited.await() }
-        // 模型自己终止的命令不发结束通知
-        withdrawNotice(conversationId, id)
+        // 模型自己终止的命令不发结束通知, 也不用再提醒它检查
+        withdrawNotice(conversationId, noticeKey(id))
+        withdrawNotice(conversationId, deadlineNoticeKey(id))
         return requireTask(conversationId, id)
     }
 
@@ -245,9 +292,31 @@ class BackgroundShellManager(
     private suspend fun terminate(handle: Handle) {
         if (handle.exited.isCompleted) return
         handle.killing = true
+        // 已经在终止了, 预期时间的提醒没有意义
+        handle.deadlineJob?.cancel()
         withContext(NonCancellable + Dispatchers.IO) {
             runCatching { handle.command.kill() }.onFailure { Log.e(TAG, "kill failed", it) }
         }
+    }
+
+    /** 到点还没结束: 叫醒模型看一眼, 命令照常跑 */
+    private fun onDeadline(id: String) {
+        val handle = handles[id] ?: return
+        if (handle.exited.isCompleted) return
+        val task = _tasks.value[id] ?: return
+        if (task.status != BackgroundShellStatus.RUNNING) return
+        _tasks.update { tasks ->
+            val current = tasks[id] ?: return@update tasks
+            tasks + (id to current.copy(deadlineNotified = true))
+        }
+        Log.i(TAG, "deadline: $id, expected=${task.expectMillis}ms")
+        _noticeEvents.tryEmit(
+            BackgroundShellNoticeEvent.Posted(
+                conversationId = task.conversationId,
+                key = deadlineNoticeKey(id),
+                notice = buildDeadlineNotice(task),
+            )
+        )
     }
 
     // 在等待退出的线程上调用, 可以直接读日志
@@ -255,6 +324,7 @@ class BackgroundShellManager(
         // 只读一次: 状态和通知要对同一个结论, 退出时才收到的终止请求算作自行结束
         val killed = handle.killing
         val stoppedByUser = killed && handle.stoppedByUser
+        handle.deadlineJob?.cancel()
         Log.i(TAG, "exit: $id, code=$exitCode, killed=$killed, stoppedByUser=$stoppedByUser")
         val endedAt = System.currentTimeMillis()
         val tail = if (killed) {
@@ -282,6 +352,8 @@ class BackgroundShellManager(
             }?.let { BackgroundShellNoticeEvent.Posted(task.conversationId, noticeKey(id), it) }
         }
         notice?.let(_noticeEvents::tryEmit)
+        // 结束通知已经代替了「到点该看一眼」的提醒, 两条一起发只会让模型重复处理
+        _tasks.value[id]?.let { task -> withdrawNotice(task.conversationId, deadlineNoticeKey(id)) }
         handle.exited.complete(Unit)
         BackgroundShellForegroundService.release(context, id)
     }
@@ -298,8 +370,8 @@ class BackgroundShellManager(
         return bytes.decodeToString(0, length) to skipped
     }
 
-    private fun withdrawNotice(conversationId: Uuid, id: String) {
-        _noticeEvents.tryEmit(BackgroundShellNoticeEvent.Withdrawn(conversationId, noticeKey(id)))
+    private fun withdrawNotice(conversationId: Uuid, key: String) {
+        _noticeEvents.tryEmit(BackgroundShellNoticeEvent.Withdrawn(conversationId, key))
     }
 
     private fun requireTask(conversationId: Uuid, id: String): BackgroundShellTask =
@@ -322,6 +394,9 @@ class BackgroundShellManager(
 }
 
 private fun noticeKey(taskId: String) = "background_shell:$taskId"
+
+/** 预期时间的提醒单独一个来源: 模型读过输出或命令结束后就撤回 */
+private fun deadlineNoticeKey(taskId: String) = "background_shell:$taskId:expected"
 
 /** 日志最后 [maxBytes] 字节里的行; 从中间开始读时第一行可能不完整, 丢掉 */
 internal fun readTailLines(command: WorkspaceBackgroundCommand, maxBytes: Long): List<String> {
@@ -353,6 +428,31 @@ private fun buildStoppedNotice(context: Context, task: BackgroundShellTask): UIM
     }
     return UIMessagePart.Notice(
         title = context.getString(R.string.background_shell_notice_stopped, command),
+        text = text,
+    )
+}
+
+/** 到点还没结束时发给模型的提醒: 命令还在跑, 只是该看一眼了 */
+private fun buildDeadlineNotice(task: BackgroundShellTask): UIMessagePart.Notice {
+    val command = task.commandPreview()
+    val seconds = task.elapsedMillis() / 1000
+    val expected = task.expectMillis / 1000.0
+    val text = buildString {
+        appendLine("<background_shell_notice>")
+        appendLine(
+            "Background command `${task.id}` is still running after ${seconds}s; you expected it to take " +
+                "${expected}s. It was not stopped: this is your scheduled check-in."
+        )
+        appendLine(
+            "Read what it printed with workspace_shell_output (task_id `${task.id}`), " +
+                "stop it with workspace_shell_kill, or ignore this and keep working on something else."
+        )
+        appendLine("Full log: ${task.logPath}")
+        append("</background_shell_notice>")
+    }
+    return UIMessagePart.Notice(
+        // 标题只给界面看；这条没有走 strings.xml, 免得为一句话补 9 种语言
+        title = "Task still running after ${seconds}s: $command",
         text = text,
     )
 }

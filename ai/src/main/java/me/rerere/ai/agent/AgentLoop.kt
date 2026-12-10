@@ -7,6 +7,7 @@ import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import me.rerere.ai.core.MessageRole
+import me.rerere.ai.core.Tool
 import me.rerere.ai.core.sum
 import me.rerere.ai.provider.TextGenerationParams
 import me.rerere.ai.ui.StreamChunkHandler
@@ -183,6 +184,7 @@ internal class AgentLoop(
     /** 执行这一批工具；返回 true 表示其中某个工具把活交给了后台，本轮应当结束 */
     private suspend fun executeTools(): Boolean {
         val tools = checkNotNull(message).getTools().filter { !it.isExecuted }
+        var handedOff = false
         for (tool in tools) {
             // 只给真正运行的工具计时；开始时先写一次，界面才能在执行中实时显示耗时
             val runs = tool.approvalState == ToolApprovalState.Auto || tool.approvalState == ToolApprovalState.Approved
@@ -191,9 +193,12 @@ internal class AgentLoop(
             updateTool(tool.toolCallId) {
                 it.copy(output = output, finishedAt = if (runs) Clock.System.now() else it.finishedAt)
             }
-            if (isBackgroundHandOff(tool)) return true
+            // 交给后台只决定这一轮要不要结束，不能把同一批里后面的调用丢掉：
+            // 模型一次发多个调用时，漏掉的那些永远没有结果，下一轮既发不出去也接不下去，
+            // 表现为「工具没运行、任务中断」，整条回复还可能因为悬空的调用被当成失败丢掉
+            if (isBackgroundHandOff(tool)) handedOff = true
         }
-        return false
+        return handedOff
     }
 
     /**
@@ -245,7 +250,10 @@ internal class AgentLoop(
         }
 
     private suspend fun runTool(tool: UIMessagePart.Tool): List<UIMessagePart> = try {
-        val definition = findTool(tool.toolName) ?: error("Tool ${tool.toolName} not found")
+        val definition = findTool(tool.toolName) ?: error(
+            "Tool ${tool.toolName} not found. Available tools: " +
+                request.tools.joinToString(", ") { it.name }
+        )
         val args = runCatching { json.parseToJsonElement(tool.input.ifBlank { "{}" }) }
             .getOrElse { error("Invalid tool arguments JSON for ${tool.toolName}: ${it.message}") }
         definition.execute(args).ifEmpty { listOf(UIMessagePart.Text(EMPTY_TOOL_OUTPUT)) }
@@ -256,7 +264,7 @@ internal class AgentLoop(
         errorOutput("[${e.javaClass.name}] ${e.message}\n${e.stackTraceToString()}")
     }
 
-    private fun findTool(name: String) = request.tools.find { it.name == name }
+    private fun findTool(name: String) = request.tools.resolveTool(name)
 
     private suspend fun update(updated: UIMessage) {
         message = updated
@@ -275,6 +283,24 @@ internal class AgentLoop(
 
 private fun UIMessagePart?.isModelsTurn() =
     (this is UIMessagePart.Tool && isExecuted) || this is UIMessagePart.Notice
+
+/**
+ * 按名字找工具，容忍模型常见的写法偏差。
+ *
+ * 模型经常把工具名写短（`shell` 而不是 `workspace_shell`）、改大小写，或者沿用别的客户端里的叫法。
+ * 名字对不上时这条调用只会拿到一句 "not found"，同一个批次里排在它后面的调用也跟着白跑，
+ * 整轮工作就断在这里。所以按「完全一致 → 忽略大小写 → 唯一后缀」依次匹配：
+ * 后缀只在结果唯一时采用，`output` 这种能同时对上多个工具的名字仍然算歧义，不去猜。
+ */
+internal fun List<Tool>.resolveTool(name: String): Tool? {
+    val wanted = name.trim()
+    if (wanted.isEmpty()) return null
+    find { it.name == wanted }?.let { return it }
+    find { it.name.equals(wanted, ignoreCase = true) }?.let { return it }
+    return filter {
+        it.name.endsWith("_$wanted", ignoreCase = true) || it.name.endsWith(".$wanted", ignoreCase = true)
+    }.singleOrNull()
+}
 
 private fun errorOutput(error: String): List<UIMessagePart> =
     listOf(UIMessagePart.Text(buildJsonObject { put("error", error) }.toString()))

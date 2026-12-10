@@ -4,6 +4,7 @@ import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -16,6 +17,8 @@ import me.rerere.rikkahub.data.files.FilesManager
 import me.rerere.rikkahub.data.repository.WorkspaceRepository
 import me.rerere.rikkahub.service.BackgroundShellManager
 import me.rerere.rikkahub.service.BackgroundShellTask
+import me.rerere.rikkahub.service.MAX_EXPECT_MILLIS
+import me.rerere.rikkahub.service.expectMillisOf
 import me.rerere.rikkahub.utils.generateUnifiedDiff
 import me.rerere.workspace.WorkspaceCapabilities
 import me.rerere.workspace.WorkspaceFileEntry
@@ -256,9 +259,13 @@ private fun createShellTool(
         if (background != null) {
             append(
                 "The conversation never waits for a command: you get a task id immediately and the user can " +
-                    "keep talking. Do not poll with workspace_shell_output or workspace_shell_list. When you have " +
+                    "keep talking. Give every command an expect_seconds: the time you expect it to take. When that " +
+                    "time passes and the command is still running you get a notice asking you to look at it, so you " +
+                    "never have to poll or sleep to wait. For a command that must not block you, pass 0.3: you " +
+                    "are pinged almost immediately, can confirm it started, and then go on with other work while " +
+                    "it keeps running. Do not poll with workspace_shell_output or workspace_shell_list. When you have " +
                     "nothing useful to do until a command finishes, end your turn: say what is still running and " +
-                    "that you will continue when it is done. The finish notice will wake you up automatically. " +
+                    "that you will continue when it is done. The notice will wake you up automatically. " +
                     "Give every command a short description so the task list stays readable. "
             )
         }
@@ -300,6 +307,18 @@ private fun createShellTool(
                     )
                 })
                 if (background != null) {
+                    put("expect_seconds", buildJsonObject {
+                        put("type", "number")
+                        put(
+                            "description",
+                            "Required. How long you expect this command to run before you want to be woken up to " +
+                                "check on it, in seconds. Minimum 0.3, maximum " +
+                                "${MAX_EXPECT_MILLIS / 1000}. When it elapses and the command is still running you " +
+                                "get a notice asking you to look at it, so you never have to poll or wait. " +
+                                "Use 0.3 for a command that must not block you: you are pinged right away, can " +
+                                "confirm it started, and can go on with other work while it keeps running."
+                        )
+                    })
                     put("run_in_background", buildJsonObject {
                         put("type", "boolean")
                         put(
@@ -313,7 +332,7 @@ private fun createShellTool(
                     })
                 }
             },
-            required = listOf("command"),
+            required = listOfNotNull("command", "expect_seconds".takeIf { background != null }),
         )
     },
     needsApproval = { needsApproval("workspace_shell") },
@@ -325,13 +344,25 @@ private fun createShellTool(
         val cwd = layout.relativeToWorkspace(params.string("cwd") ?: defaultCwd.orEmpty())
         // 命令一律后台执行：前台命令会在它退出前占住整个对话，用户这期间发的消息只能干等
         val shell = checkNotNull(background) { "workspace_shell requires a bound workspace" }
+        // 预期时间必须由模型自己给：没有它就只能干等命令结束，看不到「跑了太久」这种情况
+        val expectSeconds = params["expect_seconds"]?.jsonPrimitive?.doubleOrNull
+            ?: error(
+                "expect_seconds is required: how long you expect this command to run before you want to be " +
+                    "woken up to check on it, in seconds (0.3 for a command that must not block you, " +
+                    "maximum ${MAX_EXPECT_MILLIS / 1000})."
+            )
+        val expectMillis = expectMillisOf(expectSeconds)
         val output = shell.manager.start(
             shell.conversationId,
             workspaceId,
             command,
             cwd,
             title = params.string("description").orEmpty(),
-        ).toJson()
+            expectMillis = expectMillis,
+        ).toJson {
+            put("expectSeconds", expectMillis / 1000.0)
+            put("wakeUpAt", System.currentTimeMillis() + expectMillis)
+        }
         listOf(UIMessagePart.Text(output.toString()))
     },
 )
@@ -340,21 +371,30 @@ private fun createShellListTool(background: BackgroundShell) = Tool(
     name = "workspace_shell_list",
     description = """
         List every background command started from this conversation, newest last: task id, status
-        (running / exited / killed), exit code and a preview of the command. Background commands keep
-        running even when the conversation stops or the page is closed, so check here before starting
-        more work or when the user asks what is still running.
+        (running / exited / killed), how long it has been running, the expected time you set when you started
+        it, and whether it is already overdue. Background commands keep running even when the conversation
+        stops or the page is closed, so check here before starting more work, when the user asks what is
+        still running, or when you need the task id of an earlier command.
     """.trimIndent().replace("\n", " "),
     parameters = { InputSchema.Obj(properties = buildJsonObject { }) },
     execute = {
+        val now = System.currentTimeMillis()
         val payload = buildJsonArray {
             background.manager.tasksOf(background.conversationId).forEach { task ->
                 add(buildJsonObject {
                     put("task_id", task.id)
                     put("status", task.status.name.lowercase())
+                    task.title.takeIf { it.isNotBlank() }?.let { put("title", it) }
                     put("command", task.command.take(120))
                     task.exitCode?.let { put("exitCode", it) }
                     put("startedAt", task.startedAt)
                     task.endedAt?.let { put("endedAt", it) }
+                    put("elapsedSeconds", task.elapsedMillis(now) / 1000)
+                    put("expectSeconds", task.expectMillis / 1000.0)
+                    if (task.status == BackgroundShellStatus.RUNNING) {
+                        put("wakeUpInSeconds", ((task.deadlineAt - now).coerceAtLeast(0)) / 1000)
+                        put("overdue", now >= task.deadlineAt && !task.deadlineNotified)
+                    }
                 })
             }
         }
@@ -365,10 +405,11 @@ private fun createShellListTool(background: BackgroundShell) = Tool(
 private fun createShellOutputTool(background: BackgroundShell) = Tool(
     name = "workspace_shell_output",
     description = """
-        Read the output of a background command started by workspace_shell with run_in_background.
+        Read the output of a background command started by workspace_shell.
         Returns immediately with whatever has been printed since the previous read, plus the command status.
         It never waits: if the command is still running, end your turn and the finish notice will wake you up.
-        Only use it when you need an early peek, such as checking that a server started.
+        Only use it when you need an early peek, such as checking that a server started, or when a notice tells
+        you a command is still running past the expect_seconds you set. Reading also acknowledges that notice.
     """.trimIndent().replace("\n", " "),
     parameters = {
         InputSchema.Obj(

@@ -642,6 +642,87 @@ class AgentLoopTest {
         assertEquals(0, noticeHooks.calls)
         assertTrue(message.parts.none { it is UIMessagePart.Notice })
     }
+
+    @Test
+    fun `a batch keeps running every tool after one hands off to the background`() = runTest {
+        val executed = mutableListOf<String>()
+        val tools = listOf(
+            Tool(name = "shell", description = "shell", yieldsTurn = true, execute = {
+                executed += "shell"
+                ok()
+            }),
+            Tool(name = "write", description = "write", execute = {
+                executed += "write"
+                ok()
+            }),
+        )
+        provider.stream {
+            toolCall("call-1", "shell")
+            toolCall("call-2", "write")
+            finish()
+        }
+
+        val finished = runToEnd(request(tools = tools)).finished()
+
+        assertEquals(AgentFinishReason.YieldedToUser, finished.reason)
+        // 让出只负责结束这一轮：同一批里排在后面的调用照常执行，不能永远没有结果
+        assertEquals(listOf("shell", "write"), executed)
+        assertTrue(finished.message.getTools().all { it.isExecuted })
+        assertEquals(1, provider.requests.size)
+    }
+
+    @Test
+    fun `a tool name missing its prefix still resolves to the declared tool`() = runTest {
+        var executed = false
+        val tools = listOf(Tool(name = "workspace_shell", description = "shell", execute = {
+            executed = true
+            ok()
+        }))
+        provider.stream {
+            toolCall("call-1", "shell")
+            finish()
+        }
+        provider.stream {
+            text("done")
+            finish()
+        }
+
+        val message = runToEnd(request(tools = tools)).finished().message
+
+        // 模型写短了名字（shell 而不是 workspace_shell）也不能让整条调用失败
+        assertTrue(executed)
+        assertEquals("ok", message.tool("call-1").outputText())
+    }
+
+    @Test
+    fun `a short name matching more than one tool is reported instead of guessed`() = runTest {
+        var executed = false
+        val tools = listOf(
+            Tool(name = "local_shell", description = "local", execute = {
+                executed = true
+                ok()
+            }),
+            Tool(name = "remote_shell", description = "remote", execute = {
+                executed = true
+                ok()
+            }),
+        )
+        provider.stream {
+            toolCall("call-1", "shell")
+            finish()
+        }
+        provider.stream {
+            text("done")
+            finish()
+        }
+
+        val message = runToEnd(request(tools = tools)).finished().message
+
+        assertFalse(executed)
+        assertTrue(message.tool("call-1").outputText().contains("Tool shell not found"))
+        // 报错时列出真正的工具名，模型才有机会改对
+        assertTrue(message.tool("call-1").outputText().contains("local_shell"))
+    }
 }
 
 /** 按调用顺序依次返回预设的响应，并记录每次请求 */
