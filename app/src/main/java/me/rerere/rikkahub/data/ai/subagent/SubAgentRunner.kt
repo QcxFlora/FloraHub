@@ -6,12 +6,14 @@ import me.rerere.ai.agent.AgentEvent
 import me.rerere.ai.agent.AgentHooks
 import me.rerere.ai.agent.AgentRequest
 import me.rerere.ai.agent.RetryPolicy
+import me.rerere.ai.agent.StepRequest
 import me.rerere.ai.agent.runAgent
 import me.rerere.ai.core.MessageRole
 import me.rerere.ai.core.Tool
 import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ProviderManager
 import me.rerere.ai.provider.ProviderSetting
+import me.rerere.ai.provider.TextGenerationParams
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
 
@@ -60,7 +62,15 @@ class SubAgentRunner(private val providerManager: ProviderManager) {
         )
 
         try {
-            runAgent(request, object : AgentHooks {}).collect { event ->
+            runAgent(request, object : AgentHooks {
+                // 子代理不发通知、不暂停、不让出：所有钩子都用默认值，只有这个必须实现
+                override suspend fun prepareStep(messages: List<UIMessage>): StepRequest =
+                    StepRequest(
+                        messages = messages,
+                        // 模型和工具由调用方传进来，这里原样交给 provider
+                        params = TextGenerationParams(model = model, tools = tools),
+                    )
+            }).collect { event ->
                 when (event) {
                     is AgentEvent.MessageUpdated -> {
                         recordSteps(event.message, steps)
@@ -110,7 +120,8 @@ class SubAgentRunner(private val providerManager: ProviderManager) {
             into += SubAgentTraceStep(
                 toolCallId = tool.toolCallId,
                 toolName = tool.toolName,
-                arguments = tool.input.textOfParts(),
+                // input 本身就是模型给的原始参数字符串，不是 part 列表
+                arguments = tool.input,
                 result = tool.output.textOfParts(),
             )
         }

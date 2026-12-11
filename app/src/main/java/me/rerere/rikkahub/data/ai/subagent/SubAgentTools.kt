@@ -197,7 +197,13 @@ private fun dispatchSubAgentsTool(
             }
         }
 
-        val results = teamRun.run(requests, buildPrepared)
+        val results = teamRun.run(requests, prepare = { request ->
+            // 前面已经校验过每个 agent 都存在，这里再取一次是为了拿到定义本身
+            val agent = requireNotNull(DynamicSubAgentStore.find(conversationId, request.agent)) {
+                "任务 ${request.id} 指定的子代理「${request.agent}」在执行前被删掉了"
+            }
+            buildPrepared(agent)
+        })
         listOf(UIMessagePart.Text(formatResults(results)))
     },
 )
