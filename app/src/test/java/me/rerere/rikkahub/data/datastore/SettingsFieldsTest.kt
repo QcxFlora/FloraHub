@@ -183,8 +183,6 @@ private val STORED_KEYS = setOf(
     "fast_model_reasoning_level",
     "memory_model",
     "memory_model_reasoning_level",
-    "sub_agent_model",
-    "default_sub_agent_enabled",
     "translate_model",
     "enable_suggestion",
     "enable_auto_title",

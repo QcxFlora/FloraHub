@@ -118,11 +118,14 @@ class ConversationInbox {
     @Synchronized
     fun takeNext(): InboxTurn? {
         val current = state.value
+        // 暂停就是「不开新的一轮」，通知也不例外。
+        // 正在跑的那一轮自己会通过 AgentHooks.pendingParts 取走通知，不依赖这里；
+        // 如果这里放通知过去，等于用户点了停止之后又被自动拉起一轮，和暂停的语义相反。
+        // （曾按「通知也要照常派发」改过一版，被 ConversationInboxTest 的
+        //  `pausing holds back notice turns but a running turn can still take them` 挡回来了。）
+        if (current.paused) return null
         val head = current.messages.firstOrNull()
-        // 暂停只挡用户消息：停止或失败之后，不该由队列里那句还没处理的话再自动开一轮。
-        // 但运行时通知（工具结果、后台任务完成）必须照常派发——通知取不走就等于
-        // 没人再唤醒会话，一次异常之后队列里的通知永远发不出去，AI 就再也不会动。
-        if (!current.paused && head != null && !head.isEditing) {
+        if (head != null && !head.isEditing) {
             mutableState.value = current.copy(items = current.items.filterNot { it.id == head.id })
             return InboxTurn.Message(head)
         }
