@@ -37,6 +37,13 @@ import me.rerere.ai.core.MessageRole
 import me.rerere.ai.provider.BuiltInTools
 import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ModelAbility
+import me.rerere.ai.provider.ProviderManager
+import me.rerere.rikkahub.data.ai.subagent.PreparedRun
+import me.rerere.rikkahub.data.ai.subagent.SubAgentRunner
+import me.rerere.rikkahub.data.ai.subagent.SubAgentTeamRun
+import me.rerere.rikkahub.data.ai.subagent.buildSubAgentSystemPrompt
+import me.rerere.rikkahub.data.ai.subagent.createSubAgentTools
+import me.rerere.rikkahub.data.ai.subagent.forAgent
 import me.rerere.ai.ui.ToolApprovalState
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
@@ -69,6 +76,7 @@ import me.rerere.rikkahub.data.model.editMessage
 import me.rerere.rikkahub.data.model.fillModelSnapshots
 import me.rerere.rikkahub.data.model.fork
 import me.rerere.rikkahub.data.model.getAssistantOf
+import me.rerere.rikkahub.data.datastore.findProvider
 import me.rerere.rikkahub.data.model.getChatModelOf
 import me.rerere.rikkahub.data.model.getStoredAssistantOf
 import me.rerere.rikkahub.data.model.insertContextCheckpoint
@@ -147,7 +155,11 @@ class ChatService(
     private val folderRepository: FolderRepository,
     private val backgroundShellManager: BackgroundShellManager,
     private val draftStore: ChatDraftStore,
+    private val providerManager: ProviderManager,
 ) {
+    private val subAgentRunner by lazy { SubAgentRunner(providerManager) }
+    private val subAgentTeamRun by lazy { SubAgentTeamRun(subAgentRunner) }
+
     /** 一次 agent 运行发给模型的消息，和回复要写进的节点 */
     private class ReplyTarget(val history: List<UIMessage>, val nodeId: Uuid) {
         /** 接着已有的助手消息写时是它的 id，新开回复时为空 */
@@ -883,6 +895,26 @@ class ChatService(
                 settings = settings,
                 conversation = conversation,
                 interruptedByUser = interruptedByUser,
+                extraTools = { baseTools ->
+                    // 子代理用当前对话的模型和主代理的工具集；只读代理在 forAgent 里去掉了写操作工具
+                    val subAgentModel = settings.getChatModelOf(conversation)
+                        ?: throw IllegalStateException("没有可用的对话模型，无法派子代理")
+                    val subAgentProvider = subAgentModel.findProvider(settings.providers)
+                        ?: throw IllegalStateException("主对话的模型没有找到 provider，无法派子代理")
+                    createSubAgentTools(
+                        conversationId = conversation.id,
+                        teamRun = subAgentTeamRun,
+                        buildPrepared = { agent ->
+                            PreparedRun(
+                                agent = agent,
+                                systemPrompt = buildSubAgentSystemPrompt(agent),
+                                model = subAgentModel,
+                                providerSetting = subAgentProvider,
+                                tools = baseTools.forAgent(agent),
+                            )
+                        },
+                    )
+                },
             )
             senderName = if (turn.assistant.useAssistantAvatar) {
                 turn.assistant.name.ifEmpty { context.getString(R.string.assistant_page_default_assistant) }

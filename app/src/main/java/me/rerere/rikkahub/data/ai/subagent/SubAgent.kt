@@ -20,8 +20,6 @@ data class SubAgent(
     val description: String,
     /** 子代理自己的系统提示；为空时继承主代理的 */
     val systemPrompt: String = "",
-    /** 用哪个模型；为空时跟随主代理 */
-    val modelId: Uuid? = null,
     /** 只读代理：不给写文件、执行命令这类工具，适合纯调研 */
     val readOnly: Boolean = false,
     /** 内置代理不允许删除，方便引导主代理「先定义再派活」 */

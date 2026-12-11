@@ -121,6 +121,13 @@ class ChatRequestFactory(
         settings: Settings,
         conversation: Conversation,
         interruptedByUser: Boolean = false,
+        /**
+         * 拿到基础工具后再追加的工具。
+         *
+         * 子代理工具需要「主代理有哪些工具」作为继承来源，而工具本身是在这里创建的，
+         * 所以留一个回调：先把基础工具建好再交给调用方追加，避免循环依赖。
+         */
+        extraTools: (suspend (List<Tool>) -> List<Tool>)? = null,
     ): ChatTurnContext {
         // 模型、思考级别、搜索、工具等以会话上固定的配置为准
         val assistant = settings.getAssistantOf(conversation)
@@ -137,13 +144,16 @@ class ChatRequestFactory(
             workspaceCwd = conversation.workspaceCwd,
             memories = if (assistant.enableMemory) memoryRepository.getFiles(assistant.memoryId) else emptyList(),
             interruptedByUser = interruptedByUser,
-            tools = chatToolFactory.createTools(
-                settings = settings,
-                assistant = assistant,
-                model = model,
-                conversationId = conversation.id,
-                workspaceCwd = conversation.workspaceCwd,
-            ),
+            tools = run {
+                val baseTools = chatToolFactory.createTools(
+                    settings = settings,
+                    assistant = assistant,
+                    model = model,
+                    conversationId = conversation.id,
+                    workspaceCwd = conversation.workspaceCwd,
+                )
+                extraTools?.invoke(baseTools) ?: baseTools
+            },
         )
     }
 
