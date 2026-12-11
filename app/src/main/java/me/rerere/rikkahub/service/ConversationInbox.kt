@@ -118,9 +118,11 @@ class ConversationInbox {
     @Synchronized
     fun takeNext(): InboxTurn? {
         val current = state.value
-        if (current.paused) return null
         val head = current.messages.firstOrNull()
-        if (head != null && !head.isEditing) {
+        // 暂停只挡用户消息：停止或失败之后，不该由队列里那句还没处理的话再自动开一轮。
+        // 但运行时通知（工具结果、后台任务完成）必须照常派发——通知取不走就等于
+        // 没人再唤醒会话，一次异常之后队列里的通知永远发不出去，AI 就再也不会动。
+        if (!current.paused && head != null && !head.isEditing) {
             mutableState.value = current.copy(items = current.items.filterNot { it.id == head.id })
             return InboxTurn.Message(head)
         }
